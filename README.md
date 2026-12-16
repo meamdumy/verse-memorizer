@@ -19,8 +19,8 @@ Memorize Bible verses with gentle, daily spaced repetition — using the **Berea
 
 - One stage per day (your memory needs sleep). Finishing a stage early just means “done for today” — the next stage unlocks tomorrow.
 - **Multiple verses**: add as many as you like; **“Today's practice”** always shows everything due.
-- **Dark/light mode**: toggle with the 🌙 button, or Settings → System/Light/Dark.
-- **Browse the Bible**: read any chapter/verse in either translation, and tap **＋** to add it to your memorization list.
+- **Dark/light mode**: toggle with the moon/sun button in the header, or Settings → System/Light/Dark.
+- **Browse the Bible**: read any chapter/verse in either translation, and tap the **+** button to add it to your memorization list.
 - All progress is stored locally on your device. No account, no internet needed.
 
 ## Daily reminder (7 AM)
@@ -52,10 +52,11 @@ python tools/make_bible_data.py # regenerate web/bible-data.js from raw/*.json
 bash tools/build_apk.sh         # -> VerseMemorizer.apk
 ```
 
-## Bible data & licensing
+## Bible data, icons & licensing
 
 - **BSB** — Berean Standard Bible (public domain), from the `thiagobodruk/bible` dataset.
 - **WEB** — World English Bible (public domain), fetched from `bible-api.com`.
+- **Icons** — Material Symbols (Google Fonts), Apache License 2.0. The UI uses inline SVG vectors from the filled style, extracted from https://fonts.google.com/icons.
 - Raw sources live in `raw/`; the generated data pack is `web/bible-data.js` (~8 MB, both translations, whole Bible, 31,100+ verses each).
 
 ## Project structure

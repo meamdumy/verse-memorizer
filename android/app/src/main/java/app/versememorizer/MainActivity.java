@@ -277,6 +277,12 @@ public class MainActivity extends Activity {
             postNotification(ctx);
         }
 
+        /** Material You: wallpaper-tinted M3 palette for the web UI (JSON). */
+        @JavascriptInterface
+        public String getDynamicPalette() {
+            return MaterialTheme.paletteJson(ctx);
+        }
+
         /** Theme the system bars to match the web app's dark/light theme. */
         @JavascriptInterface
         public void setStatusBarColor(boolean dark) {

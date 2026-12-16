@@ -38,7 +38,7 @@ echo "[3/7] linking resources + manifest..."
 "$AAPT2" link -o "$(w "$BUILD/base.apk")" -I "$(w "$PLATFORM")" \
   --manifest "$(w "$ANDROID/app/src/main/AndroidManifest.xml")" \
   --min-sdk-version 24 --target-sdk-version 36 \
-  --version-code 3 --version-name "1.2" \
+  --version-code 5 --version-name "1.4" \
   "$(w "$BUILD/res.zip")"
 
 echo "[4/7] compiling Java..."

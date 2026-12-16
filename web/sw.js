@@ -4,7 +4,7 @@
    bible-data.js and icons: stale-while-revalidate — the 8 MB data file should
    not be re-downloaded on every launch; a background refresh converges. */
 "use strict";
-const CACHE = "vm-cache-v3";
+const CACHE = "vm-cache-v4";
 const NETWORK_FIRST = ["index.html"];
 const SHELF = [
   "index.html",
