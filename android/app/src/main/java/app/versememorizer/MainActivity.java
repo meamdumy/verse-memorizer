@@ -12,6 +12,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -31,6 +32,7 @@ public class MainActivity extends Activity {
     private static final int ALARM_REQUEST = 11;
 
     private WebView web;
+    private static MainActivity instance;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -53,6 +55,7 @@ public class MainActivity extends Activity {
         web.setWebContentsDebuggingEnabled(true); // allows chrome://inspect / CDP debugging
         web.addJavascriptInterface(new Bridge(this), "AndroidBridge");
         setContentView(web);
+        instance = this;
         web.loadUrl("file:///android_asset/index.html");
 
         // Android 13+ dispatches the system back button here; the deprecated
@@ -272,6 +275,25 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void notifyNow() {
             postNotification(ctx);
+        }
+
+        /** Theme the system bars to match the web app's dark/light theme. */
+        @JavascriptInterface
+        public void setStatusBarColor(boolean dark) {
+            final MainActivity act = instance;
+            if (act == null || act.getWindow() == null) return;
+            act.runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    act.getWindow().setStatusBarColor(dark ? 0xFF161512 : 0xFFF5F3EE);
+                    act.getWindow().setNavigationBarColor(dark ? 0xFF161512 : 0xFFF5F3EE);
+                    if (Build.VERSION.SDK_INT >= 23) {
+                        int flags = act.getWindow().getDecorView().getSystemUiVisibility();
+                        if (dark) flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                        else flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                        act.getWindow().getDecorView().setSystemUiVisibility(flags);
+                    }
+                }
+            });
         }
 
         private static int clamp(int v, int lo, int hi) {

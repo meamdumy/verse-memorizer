@@ -1403,6 +1403,10 @@ function applyTheme() {
   document.getElementById("themeBtn").textContent = dark ? "☀️" : "🌙";
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.content = dark ? "#161512" : "#f5f3ee";
+  // Theme the Android system bars to match (no-op in a plain browser).
+  if (window.AndroidBridge && typeof window.AndroidBridge.setStatusBarColor === "function") {
+    try { window.AndroidBridge.setStatusBarColor(dark); } catch (e) { /* ignore */ }
+  }
 }
 if (window.matchMedia) {
   try {
