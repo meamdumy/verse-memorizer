@@ -133,6 +133,34 @@
   label, .field-label { display: block; font-weight: 600; margin: 12px 0 4px; font-size: 14px; }
   .field { margin-bottom: 8px; }
 
+  /* Themed dropdowns: the native <select> popup is drawn by the OS in its own
+     theme (white-on-grey even when the app is dark), so every <select> gets a
+     visual twin styled entirely from theme variables. */
+  .dd { position: relative; }
+  .dd-btn {
+    font: inherit; width: 100%; min-height: 48px; text-align: left; cursor: pointer;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    color: var(--text); background: var(--input-bg);
+    border: 1px solid var(--field-border); border-radius: 12px; padding: 12px 14px;
+  }
+  .dd-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .dd-chev { color: var(--muted); flex: none; display: inline-flex; }
+  .dd-chev svg.ic { width: 18px; height: 18px; }
+  .dd-panel {
+    position: absolute; z-index: 40; left: 0; right: 0; margin-top: 6px; display: none;
+    max-height: 264px; overflow-y: auto; padding: 6px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    box-shadow: 0 4px 14px rgba(0,0,0,.22);
+  }
+  .dd.open .dd-panel { display: block; }
+  .dd-opt {
+    display: block; width: 100%; text-align: left; cursor: pointer;
+    border: none; background: transparent; color: var(--text);
+    font: inherit; font-size: 15px; padding: 10px 12px; border-radius: 8px; min-height: 42px;
+  }
+  .dd-opt:hover { background: var(--accent-soft); }
+  .dd-opt.sel { background: var(--accent-soft); color: var(--accent-soft-text); font-weight: 600; }
+
   .seg { display: flex; border: 1px solid var(--field-border); border-radius: 999px; overflow: hidden; }
   .seg button { flex: 1; border-radius: 0; background: transparent; color: var(--text); padding: 10px 8px; font-size: 14px; font-weight: 500; min-height: 40px; }
   .seg button.on { background: var(--accent-soft); color: var(--accent-soft-text); }
@@ -215,8 +243,15 @@
   }
   #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
-  .topnav { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
-  .topnav h2 { margin: 0; font-size: 20px; flex: 1; font-weight: 500; }
+  .topnav { position: relative; display: flex; align-items: center; gap: 10px; margin-bottom: 14px; min-height: 44px; }
+  .topnav h2 { margin: 0; font-size: 20px; flex: 1; font-weight: 500; text-align: center; }
+  /* Subscreen action button: floats right so the title stays centered; sized to its text */
+  .topnav-add {
+    position: absolute; right: 0; top: 50%; transform: translateY(-50%);
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 8px 14px; min-height: 36px; font-size: 14px;
+  }
+  .topnav-add svg.ic { width: 16px; height: 16px; }
 
   .help-step { display: flex; gap: 12px; margin-bottom: 14px; }
   .help-step .n { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--accent-text); display: flex; align-items: center; justify-content: center; font-weight: 700; }
@@ -306,7 +341,6 @@
   <!-- ============ TODAY ============ -->
   <section class="screen" id="screen-today">
     <div class="topnav">
-      <button class="ghost" data-back>‹ Back</button>
       <h2>Today's practice</h2>
     </div>
     <div id="todayList"></div>
@@ -315,9 +349,8 @@
   <!-- ============ MY VERSES ============ -->
   <section class="screen" id="screen-verses">
     <div class="topnav">
-      <button class="ghost" data-back>‹ Back</button>
       <h2>My verses</h2>
-      <button class="secondary" id="versesAddBtn"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M0 0h24v24H0z" fill="none"/></svg> Add</button>
+      <button class="secondary topnav-add" id="versesAddBtn"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M0 0h24v24H0z" fill="none"/></svg> Add</button>
     </div>
     <div id="verseList"></div>
   </section>
@@ -325,7 +358,6 @@
   <!-- ============ VERSE DETAIL ============ -->
   <section class="screen" id="screen-verse">
     <div class="topnav">
-      <button class="ghost" data-back>‹ Back</button>
       <h2 id="vdTitle">Verse</h2>
     </div>
     <div id="vdBody"></div>
@@ -334,7 +366,6 @@
   <!-- ============ ADD VERSE ============ -->
   <section class="screen" id="screen-add">
     <div class="topnav">
-      <button class="ghost" data-back>‹ Back</button>
       <h2>Add a verse</h2>
     </div>
     <div class="card">
@@ -367,7 +398,6 @@
   <!-- ============ BROWSE ============ -->
   <section class="screen" id="screen-browse">
     <div class="topnav">
-      <button class="ghost" data-back>‹ Back</button>
       <h2>Browse the Bible</h2>
     </div>
     <div class="card">
@@ -393,7 +423,6 @@
   <!-- ============ PRACTICE ============ -->
   <section class="screen" id="screen-practice">
     <div class="topnav">
-      <button class="ghost" data-back>‹ Back</button>
       <h2 id="prTitle">Practice</h2>
     </div>
     <div id="prBody"></div>
@@ -402,7 +431,6 @@
   <!-- ============ SETTINGS ============ -->
   <section class="screen" id="screen-settings">
     <div class="topnav">
-      <button class="ghost" data-back>‹ Back</button>
       <h2>Settings &amp; help</h2>
     </div>
     <div class="card">
@@ -421,7 +449,7 @@
       </div>
       <div class="switch-row" id="notifTimeRow">
         <b>Reminder time</b>
-        <input type="time" id="notifTime" value="07:00" style="width:130px" aria-label="Reminder time">
+        <input type="time" id="notifTime" value="07:00" style="flex:1;min-width:0" aria-label="Reminder time">
       </div>
       <p class="small muted" id="notifStatus"></p>
       <p class="small muted">On the Android app this fires a real notification at the chosen time. In a web browser the app reminds you the next time you open it (browsers can't always wake up on their own).</p>
@@ -439,7 +467,6 @@
   <!-- ============ HELP ============ -->
   <section class="screen" id="screen-help">
     <div class="topnav">
-      <button class="ghost" data-back>‹ Back</button>
       <h2>How it works</h2>
     </div>
     <div class="card">
@@ -913,9 +940,8 @@ function showLocked(id) {
   document.getElementById("prBody").innerHTML =
     '<div class="banner info">' + msg + "</div>" +
     '<div class="card"><p class="verse-text">' + esc(verseText(v.translation, v.abbrev, v.chapter, v.verse)) + "</p>" +
-    '<div class="btn-row"><button id="lockedExtra">Extra practice (optional)</button><button class="secondary" data-back2>Back</button></div></div>';
+    '<div class="btn-row"><button id="lockedExtra">Extra practice (optional)</button></div></div>';
   document.getElementById("lockedExtra").onclick = () => startPractice(id, { extra: true });
-  document.querySelector("[data-back2]").onclick = goBack;
 }
 
 function renderVerseList() {
@@ -1153,6 +1179,111 @@ function finishRound(revealed) {
     }
   }
 }
+
+/* ---------- themed dropdowns ----------
+   The native <select> popup is drawn by the OS in its own theme (white-on-grey
+   even when the app is dark), so each <select> gets a visual twin styled from
+   theme variables. The select stays the source of truth: app code keeps
+   reading/writing its options and value exactly as before. */
+function wrapSelect(sel) {
+  if (!sel || sel.__ddWrapped || !sel.parentNode) return;
+  sel.__ddWrapped = true;
+
+  const wrap = document.createElement("div");
+  wrap.className = "dd";
+  wrap.style.cssText = sel.getAttribute("style") || "";
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "dd-btn";
+  btn.setAttribute("aria-haspopup", "listbox");
+  btn.setAttribute("aria-expanded", "false");
+  const selLabel = sel.getAttribute("aria-label");
+  if (selLabel) btn.setAttribute("aria-label", selLabel);
+  const label = document.createElement("span");
+  label.className = "dd-label";
+  const chev = document.createElement("span");
+  chev.className = "dd-chev";
+  chev.innerHTML = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 10l5 5 5-5z"/></svg>';
+  btn.appendChild(label);
+  btn.appendChild(chev);
+  const panel = document.createElement("div");
+  panel.className = "dd-panel";
+  panel.setAttribute("role", "listbox");
+  wrap.appendChild(btn);
+  wrap.appendChild(panel);
+  sel.parentNode.insertBefore(wrap, sel);
+  sel.style.display = "none";
+
+  function updateLabel() {
+    const opt = sel.options ? sel.options[sel.selectedIndex] : null;
+    label.textContent = opt ? opt.text : "";
+  }
+  function renderList() {
+    panel.innerHTML = "";
+    const opts = sel.options || [];
+    for (let i = 0; i < opts.length; i++) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "dd-opt" + (opts[i].selected ? " sel" : "");
+      b.textContent = opts[i].text;
+      b.addEventListener("click", () => {
+        sel.value = opts[i].value;
+        try { sel.dispatchEvent(new Event("change", { bubbles: true })); } catch (e) { /* older WebViews */ }
+        close();
+      });
+      panel.appendChild(b);
+    }
+    updateLabel();
+  }
+  function close() {
+    wrap.classList.remove("open");
+    btn.setAttribute("aria-expanded", "false");
+  }
+  function closeAll() {
+    document.querySelectorAll(".dd.open").forEach(d => {
+      d.classList.remove("open");
+      const b = d.querySelector(".dd-btn");
+      if (b) b.setAttribute("aria-expanded", "false");
+    });
+  }
+  btn.addEventListener("click", () => {
+    if (wrap.classList.contains("open")) { close(); return; }
+    closeAll();
+    renderList();                       // rebuild from current options
+    wrap.classList.add("open");
+    btn.setAttribute("aria-expanded", "true");
+    const selOpt = panel.querySelector(".dd-opt.sel");
+    if (selOpt) selOpt.scrollIntoView({ block: "center" });
+  });
+  document.addEventListener("click", e => {
+    if (!wrap.contains(e.target)) close();
+  });
+
+  // keep the twin in sync when app code rewrites options or value
+  if (typeof MutationObserver !== "undefined") {
+    new MutationObserver(() => {
+      updateLabel();
+      if (wrap.classList.contains("open")) renderList();
+    }).observe(sel, { childList: true, subtree: true, attributes: true, characterData: true });
+  }
+  const desc = Object.getOwnPropertyDescriptor(sel, "value") ||
+               Object.getOwnPropertyDescriptor(Object.getPrototypeOf(sel), "value");
+  let backing = desc && desc.get ? desc.get.call(sel)
+              : (desc && "value" in desc ? desc.value : "");
+  Object.defineProperty(sel, "value", {
+    configurable: true,
+    enumerable: true,
+    get() { return desc && desc.get ? desc.get.call(sel) : backing; },
+    set(v) {
+      if (desc && desc.set) desc.set.call(sel, v); else backing = String(v);
+      updateLabel();
+    }
+  });
+  updateLabel();
+}
+["addBook", "addChapter", "browseBook", "browseChapter"].forEach(id => {
+  try { wrapSelect(document.getElementById(id)); } catch (e) { /* headless test stubs */ }
+});
 
 /* ---------- add verse ---------- */
 let addTranslation = "bsb";

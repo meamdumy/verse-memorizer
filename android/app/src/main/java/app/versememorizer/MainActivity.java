@@ -113,9 +113,11 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        // On API 33+ the registered OnBackInvokedCallback handles back;
-        // this path serves older devices (and avoids double-handling).
-        if (Build.VERSION.SDK_INT < 33) handleSystemBack();
+        // With enableOnBackInvokedCallback=true the registered
+        // OnBackInvokedCallback handles back on API 33+; this path serves
+        // older devices. Only one of the two is invoked per press, so this
+        // never double-pops.
+        handleSystemBack();
     }
 
     /* ---------------- notification channel ---------------- */
