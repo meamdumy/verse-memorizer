@@ -19,7 +19,7 @@ Memorize Bible verses with gentle, daily spaced repetition — using the **Berea
 
 - One stage per day (your memory needs sleep). Finishing a stage early just means “done for today” — the next stage unlocks tomorrow.
 - **Multiple verses**: add as many as you like; **“Today's practice”** always shows everything due.
-- **Dark/light mode**: toggle with the moon/sun button in the header, or Settings → System/Light/Dark.
+- **Dark/light mode**: Settings → Appearance → System/Light/Dark. The default follows your system theme.
 - **Browse the Bible**: read any chapter/verse in either translation, and tap the **+** button to add it to your memorization list.
 - All progress is stored locally on your device. No account, no internet needed.
 

@@ -121,11 +121,6 @@
   button.danger { background: var(--bad-soft); color: var(--bad); }
   button:disabled { opacity: .38; cursor: default; box-shadow: none; }
   .btn-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
-  .icon-btn {
-    background: var(--accent-soft); color: var(--accent-soft-text); border-radius: 999px;
-    width: 44px; height: 44px; display: inline-flex; align-items: center;
-    justify-content: center; font-size: 18px; padding: 0; border: none;
-  }
 
   select, input[type="text"], input[type="time"], input[type="search"] {
     font: inherit; color: var(--text); background: transparent;
@@ -242,7 +237,6 @@
   .big-emoji { line-height: 1; }
   /* Material icons replacing emoji glyphs */
   svg.ic { width: 1.1em; height: 1.1em; vertical-align: -0.18em; fill: currentColor; flex: none; }
-  .icon-btn svg.ic { width: 22px; height: 22px; }
   .tile .emoji svg.ic { width: 26px; height: 26px; }
   .big-emoji svg.ic { width: 56px; height: 56px; }
   .addbtn { display: inline-flex; align-items: center; justify-content: center; }
@@ -261,7 +255,6 @@
 <body>
 <header>
   <h1>Verse Memorizer</h1>
-  <button class="icon-btn" id="themeBtn" title="Toggle dark / light mode" aria-label="Toggle dark or light mode"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12,3c-4.97,0-9,4.03-9,9s4.03,9,9,9s9-4.03,9-9c0-0.46-0.04-0.92-0.1-1.36c-0.98,1.37-2.58,2.26-4.4,2.26 c-2.98,0-5.4-2.42-5.4-5.4c0-1.81,0.89-3.42,2.26-4.4C12.92,3.04,12.46,3,12,3L12,3z"/></svg></button>
 </header>
 <main id="app">
 
@@ -1379,11 +1372,6 @@ function renderSettings() {
 }
 document.getElementById("themeSeg").querySelectorAll("button").forEach(b =>
   b.addEventListener("click", () => { state.settings.theme = b.dataset.th; saveState(); applyTheme(); renderSettings(); }));
-document.getElementById("themeBtn").addEventListener("click", () => {
-  const dark = isDark();
-  state.settings.theme = dark ? "light" : "dark";
-  saveState(); applyTheme();
-});
 
 document.getElementById("notifToggle").addEventListener("change", async e => {
   state.settings.notifEnabled = e.target.checked;
@@ -1534,7 +1522,6 @@ function applyDynamicColors() {
 function applyTheme() {
   const dark = isDark();
   document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
-  document.getElementById("themeBtn").innerHTML = dark ? ic("light_mode") : ic("dark_mode");
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.content = dark ? "#1D1B20" : "#FEF7FF";
   // Theme the Android system bars to match (no-op in a plain browser).
