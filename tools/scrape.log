@@ -1,0 +1,25 @@
+scraping BSB ...
+  bsb: 200/1189
+  bsb: 400/1189
+  bsb: 600/1189
+  bsb: 800/1189
+  bsb: 1000/1189
+BSB: 1189 chapters, 0 errors
+scraping WEB ...
+  web: 200/1189
+  web: 400/1189
+  web: 600/1189
+  web: 800/1189
+  web: 1000/1189
+WEB: 1189 chapters, 0 errors
+--- BSB problems (0) ---
+wrote bsb_bst.json
+--- WEB problems (4) ---
+  web Luke 17: merged ['35-36']
+  web Acts 8: merged ['36-37']
+  web Acts 15: merged ['33-34']
+  web Acts 24: merged ['6-7']
+wrote web_bst.json
+--- BSB/WEB chapter length diffs (2) ---
+  Romans 14: BSB 23 vs WEB 26
+  Romans 16: BSB 27 vs WEB 24

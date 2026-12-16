@@ -1,0 +1,1444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f5f3ee">
+<meta name="description" content="Memorize Bible verses with spaced repetition. BSB &amp; World English Bible.">
+<title>Verse Memorizer</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<script src="bible-data.js"></script>
+<style>
+  /* Printer's-paper palette: warm paper, ink, rubric red (the red of
+     rubricated Bibles), leaf green for "correct". Serif carries scripture;
+     sans carries the interface. */
+  :root {
+    --bg: #f5f3ee;
+    --card: #fcfbf8;
+    --text: #232019;
+    --muted: #6b655a;
+    --accent: #232019;
+    --accent-text: #fcfbf8;
+    --accent-soft: #ece8df;
+    --rubric: #a12c1e;
+    --rubric-soft: #f3e3df;
+    --ok: #2e6b34;
+    --ok-soft: #e3edda;
+    --bad: #a12c1e;
+    --bad-soft: #f3e3df;
+    --warn: #7a5a12;
+    --warn-soft: #f2e8d3;
+    --border: #d8d3c6;
+    --field-border: #97907f;      /* ≥3:1 against card bg for form fields */
+    --input-bg: #efece4;
+    --shadow: none;
+    --serif: Georgia, "Noto Serif", "Iowan Old Style", "Times New Roman", serif;
+  }
+  html[data-theme="dark"] {
+    --bg: #161512;
+    --card: #201f1a;
+    --text: #ece8df;
+    --muted: #a09a8c;
+    --accent: #ece8df;
+    --accent-text: #201f1a;
+    --accent-soft: #2c2a24;
+    --rubric: #e0796a;
+    --rubric-soft: #3a241f;
+    --ok: #7fbf8a;
+    --ok-soft: #1d3020;
+    --bad: #e0796a;
+    --bad-soft: #3a241f;
+    --warn: #d9b45c;
+    --warn-soft: #37301a;
+    --border: #37342c;
+    --field-border: #6e6a5e;      /* ≥3:1 against card bg for form fields */
+    --input-bg: #2a2822;
+    --shadow: none;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 16px; line-height: 1.5;
+    min-height: 100vh;
+  }
+  header {
+    position: sticky; top: 0; z-index: 10;
+    background: var(--card); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 10px;
+    /* edge-to-edge WebView: keep the masthead clear of the system status bar */
+    padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 12px;
+  }
+  header .logo { font-size: 20px; }
+  header h1 {
+    font-family: var(--serif); font-size: 19px; margin: 0; flex: 1;
+    font-weight: 700; letter-spacing: .01em;
+  }
+  main { max-width: 720px; margin: 0 auto; padding: 16px; padding-bottom: 48px; }
+  .screen { display: none; }
+  .screen.active { display: block; animation: fade .18s ease; }
+  @keyframes fade { from { opacity: 0; transform: translateY(4px);} to { opacity: 1; transform: none;} }
+
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+    padding: 16px; margin-bottom: 12px; box-shadow: var(--shadow);
+  }
+  .card h2 { margin: 0 0 6px; font-size: 17px; }
+  .card p { margin: 4px 0; color: var(--muted); }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+
+  button {
+    font: inherit; cursor: pointer; border: none; border-radius: 10px;
+    padding: 10px 16px; background: var(--accent); color: var(--accent-text);
+    font-weight: 600; transition: filter .12s;
+  }
+  button:active { filter: brightness(.92); }
+  button.secondary { background: var(--accent-soft); color: var(--accent); }
+  button.ghost { background: transparent; color: var(--accent); padding: 10px 12px; }
+  button.danger { background: var(--bad-soft); color: var(--bad); }
+  button:disabled { opacity: .5; cursor: default; }
+  .btn-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+  .icon-btn {
+    background: var(--accent-soft); color: var(--accent); border-radius: 10px;
+    width: 44px; height: 44px; display: inline-flex; align-items: center;
+    justify-content: center; font-size: 18px; padding: 0;
+  }
+
+  select, input[type="text"], input[type="time"], input[type="search"] {
+    font: inherit; color: var(--text); background: var(--input-bg);
+    border: 1px solid var(--field-border); border-radius: 10px; padding: 10px 12px;
+    width: 100%;
+  }
+  label, .field-label { display: block; font-weight: 600; margin: 12px 0 4px; font-size: 14px; }
+  .field { margin-bottom: 8px; }
+
+  .seg { display: flex; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .seg button { flex: 1; border-radius: 0; background: var(--card); color: var(--muted); padding: 9px 8px; font-size: 14px; }
+  .seg button.on { background: var(--accent); color: var(--accent-text); }
+
+  .tile {
+    display: flex; align-items: center; gap: 14px; width: 100%; text-align: left;
+    background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+    padding: 16px; margin-bottom: 12px; box-shadow: var(--shadow); color: var(--text);
+  }
+  .tile .emoji { font-size: 26px; width: 44px; height: 44px; border-radius: 12px;
+    background: var(--accent-soft); display: flex; align-items: center; justify-content: center; flex: none; }
+  .tile .t { flex: 1; min-width: 0; }
+  .tile .t b { display: block; font-size: 16px; }
+  .tile .t span { display: block; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+  .tile .chev { color: var(--muted); font-size: 18px; flex: none; }
+
+  .badge {
+    display: inline-block; font-size: 11px; font-weight: 700; border-radius: 999px;
+    padding: 2px 9px; background: var(--accent-soft); color: var(--accent); margin-left: 6px;
+    vertical-align: middle;
+  }
+  .badge.ok { background: var(--ok-soft); color: var(--ok); }
+  .badge.warn { background: var(--warn-soft); color: var(--warn); }
+  .badge.bad { background: var(--bad-soft); color: var(--bad); }
+
+  /* Scripture is set like a printed page: serif, generous leading, rubric-red
+     verse numbers. This is the one bold element of the app. */
+  .verse-text { font-family: var(--serif); font-size: 20px; line-height: 1.9; }
+  .verse-text .ref {
+    display: block; font-family: var(--serif); font-weight: 700; margin-bottom: 8px;
+    color: var(--rubric); font-size: 15px; letter-spacing: .02em;
+    font-variant: small-caps;
+  }
+
+  /* Blanks read as fill-in lines on the printed verse, not as form fields. */
+  .blank {
+    display: inline-block; border: none; border-bottom: 2px solid var(--accent);
+    background: transparent; color: var(--text);
+    font: inherit; font-size: 19px; padding: 2px 6px; margin: 0 1px; text-align: center;
+    min-width: 44px; outline: none; border-radius: 0;
+  }
+  .blank:focus { border-bottom-color: var(--rubric); }
+  .blank:focus-visible { outline: 2px solid var(--rubric); outline-offset: 2px; }
+  .blank.correct { border-bottom-color: var(--ok); color: var(--ok); }
+  .blank.wrong { border-bottom-color: var(--bad); color: var(--bad); background: var(--rubric-soft); }
+  .blank.locked { pointer-events: none; }
+
+  .dots { display: flex; gap: 6px; margin: 10px 0 4px; }
+  .dot { width: 26px; height: 6px; border-radius: 3px; background: var(--border); }
+  .dot.done { background: var(--ok); }
+  .dot.now { background: var(--accent); }
+
+  .banner { border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; font-size: 14px; font-weight: 600; }
+  .banner.ok { background: var(--ok-soft); color: var(--ok); }
+  .banner.bad { background: var(--bad-soft); color: var(--bad); }
+  .banner.warn { background: var(--warn-soft); color: var(--warn); }
+  .banner.info { background: var(--rubric-soft); color: var(--rubric); }
+
+  .vrow { display: flex; align-items: center; gap: 10px; padding: 10px 4px; border-bottom: 1px solid var(--border); }
+  .vrow:last-child { border-bottom: none; }
+  .vrow input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
+  .vrow .vt { flex: 1; min-width: 0; font-size: 14px; }
+  .vrow .vn { font-family: var(--serif); font-weight: 700; color: var(--rubric); margin-right: 6px; font-variant: small-caps; }
+  .addbtn { flex: none; width: 44px; height: 44px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); font-size: 18px; font-weight: 700; }
+
+  .progress { height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; margin-top: 8px; }
+  .progress > div { height: 100%; background: var(--accent); border-radius: 4px; }
+  .progress > div.full { background: var(--ok); }
+
+  #toast {
+    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(80px);
+    background: var(--text); color: var(--bg); padding: 10px 18px; border-radius: 12px;
+    font-size: 14px; font-weight: 600; z-index: 100; opacity: 0; transition: all .25s;
+    max-width: 90vw; text-align: center; pointer-events: none;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  .topnav { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .topnav h2 { margin: 0; font-size: 19px; flex: 1; font-family: var(--serif); }
+
+  .help-step { display: flex; gap: 12px; margin-bottom: 14px; }
+  .help-step .n { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--accent-text); display: flex; align-items: center; justify-content: center; font-weight: 700; }
+
+  .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; }
+  .switch-row b { font-size: 15px; }
+  .switch { position: relative; width: 52px; height: 30px; flex: none; }
+  /* Invisible hit area larger than the visible 52x30 switch (44px target). */
+  .switch input { opacity: 0; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 64px; height: 44px; margin: 0; cursor: pointer; z-index: 2; }
+  .switch .slider { position: absolute; inset: 0; background: var(--border); border-radius: 999px; transition: .15s; }
+  .switch .slider::before { content: ""; position: absolute; width: 24px; height: 24px; border-radius: 50%; background: #fff; top: 3px; left: 3px; transition: .15s; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+  .switch input:checked + .slider { background: var(--accent); }
+  .switch input:checked + .slider::before { transform: translateX(22px); }
+
+  .browse-verse { padding: 6px 0; }
+  .browse-verse .num { color: var(--rubric); font-family: var(--serif); font-weight: 700; font-size: 12px; margin-right: 6px; }
+  .center { text-align: center; }
+  .big-emoji { font-size: 44px; }
+
+  /* The welcome hero is the product itself: a verse, typeset. */
+  .hero { padding: 26px 8px 18px; }
+  .hero-verse { font-family: var(--serif); font-size: 25px; line-height: 1.55; margin: 0 0 10px; }
+  .hero-ref { font-size: 13px; color: var(--rubric); margin: 0; letter-spacing: .03em; font-variant: small-caps; }
+  @media (max-width: 480px) {
+    main { padding: 12px; }
+    .verse-text { font-size: 17px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Verse Memorizer</h1>
+  <button class="icon-btn" id="themeBtn" title="Toggle dark / light mode" aria-label="Toggle dark or light mode">🌙</button>
+</header>
+<main id="app">
+
+  <!-- ============ WELCOME (first run) ============ -->
+  <section class="screen" id="screen-welcome">
+    <div class="hero">
+      <p class="hero-verse">"Your word is a lamp to my feet and a light to my path."</p>
+      <p class="hero-ref">Psalm 119:105, Berean Standard Bible</p>
+    </div>
+    <div class="card">
+      <h2>Learn a verse a day, until it lives in you.</h2>
+      <p>Choose verses from the Berean Standard Bible or the World English Bible. Read each one on Day&nbsp;1. Then each day a growing share of its words becomes blank for you to fill in — 10% on Day&nbsp;2, 20% on Day&nbsp;3, and so on. Everything works offline, and you'll be reminded daily at 7&nbsp;AM.</p>
+      <div class="btn-row">
+        <button id="welcomeStart">Start memorizing</button>
+        <button class="secondary" id="welcomeHelp">How it works</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ HOME ============ -->
+  <section class="screen" id="screen-home">
+    <button class="tile" id="todayTile">
+      <span class="emoji">🎯</span>
+      <span class="t"><b>Today's practice</b><span id="todaySub">…</span></span>
+      <span class="chev">›</span>
+    </button>
+    <button class="tile" id="versesTile">
+      <span class="emoji">📚</span>
+      <span class="t"><b>My verses</b><span id="versesSub">…</span></span>
+      <span class="chev">›</span>
+    </button>
+    <button class="tile" id="addTile">
+      <span class="emoji">➕</span>
+      <span class="t"><b>Add a verse</b><span>Pick verses from BSB or WEB to memorize</span></span>
+      <span class="chev">›</span>
+    </button>
+    <button class="tile" id="browseTile">
+      <span class="emoji">🔍</span>
+      <span class="t"><b>Browse the Bible</b><span>Read any chapter in BSB or WEB</span></span>
+      <span class="chev">›</span>
+    </button>
+    <button class="tile" id="settingsTile">
+      <span class="emoji">⚙️</span>
+      <span class="t"><b>Settings &amp; help</b><span>Theme, daily reminder, how it works</span></span>
+      <span class="chev">›</span>
+    </button>
+  </section>
+
+  <!-- ============ TODAY ============ -->
+  <section class="screen" id="screen-today">
+    <div class="topnav">
+      <button class="ghost" data-back>‹ Back</button>
+      <h2>Today's practice</h2>
+    </div>
+    <div id="todayList"></div>
+  </section>
+
+  <!-- ============ MY VERSES ============ -->
+  <section class="screen" id="screen-verses">
+    <div class="topnav">
+      <button class="ghost" data-back>‹ Back</button>
+      <h2>My verses</h2>
+      <button class="secondary" id="versesAddBtn">＋ Add</button>
+    </div>
+    <div id="verseList"></div>
+  </section>
+
+  <!-- ============ VERSE DETAIL ============ -->
+  <section class="screen" id="screen-verse">
+    <div class="topnav">
+      <button class="ghost" data-back>‹ Back</button>
+      <h2 id="vdTitle">Verse</h2>
+    </div>
+    <div id="vdBody"></div>
+  </section>
+
+  <!-- ============ ADD VERSE ============ -->
+  <section class="screen" id="screen-add">
+    <div class="topnav">
+      <button class="ghost" data-back>‹ Back</button>
+      <h2>Add a verse</h2>
+    </div>
+    <div class="card">
+      <span class="field-label">Translation</span>
+      <div class="seg" id="addTransSeg" role="group" aria-label="Translation">
+        <button data-tr="bsb" class="on">BSB</button>
+        <button data-tr="web">WEB</button>
+      </div>
+      <label for="refSearch">Or jump to a reference</label>
+      <div class="field" style="display:flex;gap:8px">
+        <input type="search" id="refSearch" placeholder="e.g. John 3:16" autocomplete="off">
+        <button class="secondary" id="refSearchBtn">Go</button>
+      </div>
+      <div class="small muted" id="refSearchMsg" role="status" aria-live="polite"></div>
+      <label for="addBook">Book</label>
+      <select id="addBook"></select>
+      <label for="addChapter">Chapter</label>
+      <select id="addChapter"></select>
+      <div class="btn-row" style="margin-top:12px">
+        <button class="secondary" id="selectAllVerses">Select all</button>
+        <button class="secondary" id="clearVerses">Clear</button>
+      </div>
+      <div id="addVerseList" style="margin-top:8px;max-height:45vh;overflow:auto"></div>
+      <div class="btn-row">
+        <button id="addConfirm" disabled>Add verses to memorize</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ BROWSE ============ -->
+  <section class="screen" id="screen-browse">
+    <div class="topnav">
+      <button class="ghost" data-back>‹ Back</button>
+      <h2>Browse the Bible</h2>
+    </div>
+    <div class="card">
+      <div class="seg" id="browseTransSeg" role="group" aria-label="Translation">
+        <button data-tr="bsb" class="on">BSB</button>
+        <button data-tr="web">WEB</button>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:10px">
+        <select id="browseBook" style="flex:1" aria-label="Book"></select>
+        <select id="browseChapter" style="width:110px" aria-label="Chapter"></select>
+      </div>
+      <div class="btn-row">
+        <button class="secondary" id="browsePrev">‹ Previous chapter</button>
+        <button class="secondary" id="browseNext">Next chapter ›</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2 id="browseHeading"></h2>
+      <div id="browseText" class="verse-text"></div>
+    </div>
+  </section>
+
+  <!-- ============ PRACTICE ============ -->
+  <section class="screen" id="screen-practice">
+    <div class="topnav">
+      <button class="ghost" data-back>‹ Back</button>
+      <h2 id="prTitle">Practice</h2>
+    </div>
+    <div id="prBody"></div>
+  </section>
+
+  <!-- ============ SETTINGS ============ -->
+  <section class="screen" id="screen-settings">
+    <div class="topnav">
+      <button class="ghost" data-back>‹ Back</button>
+      <h2>Settings &amp; help</h2>
+    </div>
+    <div class="card">
+      <h2>Appearance</h2>
+      <div class="seg" id="themeSeg" role="group" aria-label="Theme">
+        <button data-th="system">System</button>
+        <button data-th="light">Light</button>
+        <button data-th="dark">Dark</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Daily reminder</h2>
+      <div class="switch-row">
+        <b>Remind me every day</b>
+        <span class="switch"><input type="checkbox" id="notifToggle"><span class="slider"></span></span>
+      </div>
+      <div class="switch-row" id="notifTimeRow">
+        <b>Reminder time</b>
+        <input type="time" id="notifTime" value="07:00" style="width:130px" aria-label="Reminder time">
+      </div>
+      <p class="small muted" id="notifStatus"></p>
+      <p class="small muted">On the Android app this fires a real notification at the chosen time. In a web browser the app reminds you the next time you open it (browsers can't always wake up on their own).</p>
+    </div>
+    <div class="card">
+      <h2>Help</h2>
+      <div class="btn-row">
+        <button class="secondary" id="helpBtn">How it works</button>
+        <button class="danger" id="resetBtn">Reset all progress</button>
+      </div>
+    </div>
+    <p class="small muted center">Verse Memorizer · BSB &amp; WEB (public domain)</p>
+  </section>
+
+  <!-- ============ HELP ============ -->
+  <section class="screen" id="screen-help">
+    <div class="topnav">
+      <button class="ghost" data-back>‹ Back</button>
+      <h2>How it works</h2>
+    </div>
+    <div class="card">
+      <div class="help-step"><span class="n">1</span><div><b>Day 1 — Read it.</b><br><span class="muted">Pick a verse and read it carefully. Tap "I've studied it" to lock in Day&nbsp;1.</span></div></div>
+      <div class="help-step"><span class="n">2</span><div><b>Day 2 — Stage 2: 10% hidden.</b><br><span class="muted">About 10% of the words become blanks. Fill them in and check — do this <b>5 rounds</b>, each round hiding a different 10%.</span></div></div>
+      <div class="help-step"><span class="n">3</span><div><b>Every day it gets harder.</b><br><span class="muted">Day 3 hides 20% (5 rounds), Day 4 hides 30%, Day 5 hides 40%… up to Day 11 where the whole verse is blank. One stage per day keeps it gentle.</span></div></div>
+      <div class="help-step"><span class="n">4</span><div><b>Finished? Keep it fresh.</b><br><span class="muted">When a verse reaches 100%, the app keeps asking you to type the whole verse once a day, alongside your verses still in progress.</span></div></div>
+      <div class="help-step"><span class="n">5</span><div><b>Multiple verses.</b><br><span class="muted">Add as many verses as you like — "Today's practice" always shows everything due, and you can browse the full Bible in both translations.</span></div></div>
+      <div class="btn-row"><button id="helpDone">Got it</button></div>
+    </div>
+  </section>
+</main>
+<div id="toast" role="status"></div>
+
+<script>
+"use strict";
+/* =====================================================================
+   Verse Memorizer — single-file app. Data lives in bible-data.js
+   (window.BIBLE_DATA = { bsb: [...66 books], web: [...66 books] })
+   ===================================================================== */
+
+/* ---------- constants ---------- */
+const STAGES_TOTAL = 11;          // stage 1 = read; stages 2..10 hide 10..90%; stage 11 = 100%
+const ROUNDS_PER_STAGE = 5;
+const STORE_KEY = "vm_state_v1";
+const VERSION_LABEL = { bsb: "BSB", web: "WEB" };
+
+/* ---------- data ---------- */
+const DATA = window.BIBLE_DATA;
+const BOOKS = DATA.bsb.map((b, i) => ({ abbrev: b.abbrev, name: b.name, chapters: DATA.bsb[i].chapters.length }));
+
+function bookIndex(abbrev) { return BOOKS.findIndex(b => b.abbrev === abbrev); }
+function verseText(tr, abbrev, chapter, verse) {
+  const b = DATA[tr][bookIndex(abbrev)];
+  const ch = b && b.chapters[chapter - 1];
+  return (ch && ch[verse - 1]) || "";
+}
+function refLabel(tr, abbrev, chapter, verse) {
+  const b = BOOKS[bookIndex(abbrev)];           // guard: unknown abbrev must not throw
+  return (b ? b.name : abbrev) + " " + chapter + ":" + verse;
+}
+
+/* ---------- state ---------- */
+let state = loadState();
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (raw) { const s = JSON.parse(raw); if (s && s.verses) return s; }
+  } catch (e) { /* corrupted -> fresh */ }
+  return {
+    verses: {},                       // id -> {id, translation, abbrev, chapter, verse, addedAt,
+                                     //        stage, rounds, stageStartDate, stageDoneDate,
+                                     //        completed, completedAt, lastReviewDate}
+    settings: { theme: "system", notifEnabled: true, notifHour: 7, notifMin: 0, lastNotifiedDate: null, firstRun: true }
+  };
+}
+function saveState() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { toast("Couldn't save — storage is full?"); }
+}
+function verseId(tr, abbrev, chapter, verse) { return tr + ":" + abbrev + ":" + chapter + ":" + verse; }
+
+/* ---------- date helpers (local time) ---------- */
+function todayStr() {
+  const d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+
+/* ---------- progress logic ----------
+   stage: 1 (read) .. 11 (100% blanks). rounds: completed rounds in current stage (0..5).
+   stageStartDate: the date the current stage becomes available (day-gating).
+   stageDoneDate: date the current stage's 5 rounds were completed (one stage per day).
+   completed: finished stage 11 -> daily full-verse review.
+*/
+function stagePercent(stage) { return stage >= STAGES_TOTAL ? 1 : (stage - 1) / 10; }
+
+function tomorrowStr() {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+
+function dueToday(v) {
+  const t = todayStr();
+  if (v.completed) return v.lastReviewDate !== t;
+  if (v.stage === 1) return true;                 // Day 1 — read & confirm
+  if (v.stageStartDate > t) return false;         // stage not unlocked yet
+  return v.rounds < ROUNDS_PER_STAGE || v.stageDoneDate !== t;
+}
+
+/* Lazily advance completed stages when a new day begins. Mutates + saves. */
+function advanceIfDue(v) {
+  const t = todayStr();
+  if (v.completed) return;
+  if (v.rounds >= ROUNDS_PER_STAGE && v.stageDoneDate && v.stageDoneDate < t) {
+    if (v.stage >= STAGES_TOTAL) {
+      v.completed = true;
+      v.completedAt = t;
+    } else {
+      v.stage += 1;
+      v.rounds = 0;
+      v.stageStartDate = t;
+      v.stageDoneDate = null;
+    }
+    v.pool = null; v.used = null; v.poolStage = null;  // fresh plan for the new stage
+    saveState();
+  }
+}
+
+function lockedToday(v) {
+  const t = todayStr();
+  if (v.completed || v.stage === 1) return false;
+  if (v.stageStartDate > t) return true;                        // unlocks tomorrow
+  return v.rounds >= ROUNDS_PER_STAGE && v.stageDoneDate === t; // stage finished today
+}
+
+function verseProgressPct(v) {
+  if (v.completed) return 1;
+  return Math.min(1, (v.stage - 1) / (STAGES_TOTAL - 1));
+}
+
+function statusLabel(v) {
+  const t = todayStr();
+  if (v.completed) return "✅ Memorized" + (v.lastReviewDate === t ? " — reviewed today" : " — daily review due");
+  if (v.stage === 1) return "📖 Day 1 — read the verse";
+  const pct = Math.round(stagePercent(v.stage) * 100);
+  if (v.stageStartDate > t) return "🧩 Stage " + v.stage + " · " + pct + "% hidden · unlocks tomorrow";
+  if (v.rounds >= ROUNDS_PER_STAGE && v.stageDoneDate === t) {
+    return v.stage >= STAGES_TOTAL
+      ? "🏆 Verse complete — daily review starts tomorrow"
+      : "🧩 Stage " + v.stage + " complete — next stage unlocks tomorrow";
+  }
+  return "🧩 Stage " + v.stage + " · " + pct + "% hidden · round " + (v.rounds + 1) + "/" + ROUNDS_PER_STAGE;
+}
+
+/* ---------- tokenization for blanks ---------- */
+/* Split verse into tokens; each token -> { core, pre, post }.
+   core = the memorizable word (letters/digits/apostrophes/hyphens, unicode aware).
+   pre/post = attached punctuation that stays visible. */
+function tokenize(text) {
+  return text.split(/\s+/).filter(Boolean).map(tok => {
+    const m = tok.match(/^([^A-Za-z0-9À-ɏ]*)(.*?)([^A-Za-z0-9À-ɏ]*)$/u);
+    let pre = "", core = "", post = "";
+    if (m) { pre = m[1]; core = m[2]; post = m[3]; }
+    return { core, pre, post };
+  });
+}
+function normalizeWord(s) {
+  return String(s).toLowerCase()
+    .replace(/[‘’ʼ]/g, "'")
+    .replace(/[«»“”]/g, '"')
+    .replace(/[–—]/g, "-")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/* ---------- practice engine ----------
+   The round plan (which words each round hides) is persisted per verse and
+   per stage, so "each round hides a different set" also holds when the app is
+   closed between rounds. Extra practice never consumes the plan. */
+let practice = null;
+
+function startPractice(id, opts) {
+  let v = state.verses[id];
+  if (!v) return;
+  advanceIfDue(v);
+  v = state.verses[id];
+  if (v.stage === 1) { startDay1(id); return; }   // Day 1 is read-and-confirm only
+  const text = verseText(v.translation, v.abbrev, v.chapter, v.verse);
+  if (!text) { toast("No text available for this verse in this translation."); return; }
+  const tokens = tokenize(text);
+  practice = {
+    id,
+    mode: v.completed ? "review" : "stage",
+    extra: !!(opts && opts.extra),          // free practice that doesn't count
+    tokens,
+    hideable: tokens.map((t, i) => t.core ? i : -1).filter(i => i >= 0),
+    pool: [],                                // remaining order of indices to hide
+    used: new Set(),                         // indices hidden in earlier rounds of this stage
+    hidden: new Set(),
+    inputs: {},                              // index -> input element
+    checked: false,
+    roundDone: false
+  };
+  // completed-verse daily review hides everything
+  if (practice.mode === "review") {
+    practice.hidden = new Set(practice.hideable);
+  } else {
+    initStagePool(v);
+    drawRound();
+  }
+  showScreen("practice");
+  renderPractice();
+  if (practice.hideable.length === 0) finishRound(true); // no words to hide (degenerate verse)
+}
+
+function initStagePool(v) {
+  const p = practice;
+  const valid = i => p.hideable.indexOf(i) >= 0;
+  if (Array.isArray(v.used)) v.used.forEach(i => { if (valid(i)) p.used.add(i); });
+  if (v.poolStage === v.stage && Array.isArray(v.pool) && v.pool.every(valid)) {
+    p.pool = v.pool.slice();                 // continue the saved plan
+  } else {
+    refillPool();
+    v.poolStage = v.stage;
+  }
+  persistStagePool();
+}
+
+function persistStagePool() {
+  const p = practice;
+  if (!p || p.mode !== "stage" || p.extra) return;
+  const v = state.verses[p.id];
+  if (!v) return;
+  v.pool = p.pool.slice();
+  v.used = Array.from(p.used);
+  v.poolStage = v.stage;
+  saveState();
+}
+
+function shuffle(a) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+/* Refill when the pool runs dry. Words already hidden in THIS round are never
+   re-offered (so every round hides exactly its advertised share); words hidden
+   in earlier rounds are only re-offered when nothing unused remains. */
+function refillPool() {
+  const p = practice;
+  const unused = shuffle(p.hideable.filter(i => !p.used.has(i) && !p.hidden.has(i)));
+  const rest = shuffle(p.hideable.filter(i => p.used.has(i) && !p.hidden.has(i)));
+  p.pool = unused.concat(rest);
+}
+
+function drawRound() {
+  const v = state.verses[practice.id];
+  const pct = practice.mode === "review" ? 1 : stagePercent(v.stage);
+  const want = Math.max(1, Math.ceil(pct * practice.hideable.length));
+  practice.hidden = new Set();
+  let need = want;
+  while (need > 0) {
+    if (practice.pool.length === 0) refillPool();
+    if (practice.pool.length === 0) break;   // defensive: nothing left to hide
+    const idx = practice.pool.pop();
+    practice.hidden.add(idx);
+    practice.used.add(idx);
+    need--;
+  }
+  practice.inputs = {};
+  practice.checked = false;
+  practice.roundDone = false;
+  persistStagePool();
+}
+
+/* ---------- rendering ---------- */
+const screens = ["welcome", "home", "today", "verses", "verse", "add", "browse", "practice", "settings", "help"];
+let currentScreen = "home";
+const navStack = [];
+
+/* Each navigation also pushes a browser history entry, so the Android system
+   back button walks the app's own screen stack via window.__vmSystemBack. */
+function showScreen(name, push) {
+  if (push !== false && currentScreen && currentScreen !== name) {
+    navStack.push(currentScreen);
+    try { history.pushState({ vm: navStack.length }, ""); } catch (e) { /* older WebViews */ }
+  }
+  renderScreen(name);
+}
+function renderScreen(name) {
+  currentScreen = name;
+  screens.forEach(s => {
+    const el = document.getElementById("screen-" + s);
+    if (el) el.classList.toggle("active", s === name);
+  });
+  if (name === "home") renderHome();
+  if (name === "today") renderToday();
+  if (name === "verses") renderVerseList();
+  if (name === "settings") renderSettings();
+  window.scrollTo(0, 0);
+  const h2 = document.querySelector("#screen-" + name + " h2");
+  if (h2) { h2.setAttribute("tabindex", "-1"); h2.focus({ preventScroll: true }); }
+}
+function goBack() {
+  if (navStack.length && history.state && history.state.vm) {
+    window.__vmBackPending = true;
+    history.back();                       // popstate below performs the navigation
+    return;
+  }
+  renderScreen(navStack.length ? navStack.pop() : "home");
+}
+window.addEventListener("popstate", () => {
+  window.__vmBackPending = false;
+  renderScreen(navStack.length ? navStack.pop() : "home");
+});
+/* Android system back: the page's nav stack is the source of truth.
+   WebView.canGoBack() does not see same-document pushState entries, so the
+   native shell asks this instead of trusting canGoBack(). */
+window.__vmSystemBack = function () {
+  if (!navStack.length) return false;     // nothing in-app to pop -> let the OS exit
+  if (!window.__vmBackPending) {          // swallow rapid double-presses
+    window.__vmBackPending = true;
+    history.back();
+  }
+  return true;
+};
+document.querySelectorAll("[data-back]").forEach(b => b.addEventListener("click", () => {
+  const p = practice;
+  if (currentScreen === "practice" && p && p.mode === "stage" && !p.extra && !p.roundDone &&
+      Object.keys(p.inputs).some(k => p.inputs[k].value.trim())) {
+    if (!confirm("Leave practice? Your answers for this round will be lost.")) return;
+  }
+  goBack();
+}));
+
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+
+let toastTimer = null;
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
+}
+
+function renderHome() {
+  const ids = Object.keys(state.verses);
+  advanceAll();
+  const due = ids.filter(id => dueToday(state.verses[id]));
+  const done = ids.filter(id => state.verses[id].completed).length;
+  document.getElementById("todaySub").textContent =
+    ids.length === 0 ? "No verses yet — add one to begin"
+      : due.length === 0 ? "All done for today! 🎉 (" + done + " memorized)"
+        : due.length + " verse" + (due.length > 1 ? "s" : "") + " ready · " + done + " memorized";
+  document.getElementById("versesSub").textContent =
+    ids.length === 0 ? "Empty — tap to add your first verse"
+      : ids.length + " verse" + (ids.length > 1 ? "s" : "") + " · " + done + " memorized";
+}
+function advanceAll() {
+  let changed = false;
+  Object.values(state.verses).forEach(v => {
+    const before = v.stage + "/" + v.rounds + "/" + v.completed;
+    advanceIfDue(v);
+    if (before !== v.stage + "/" + v.rounds + "/" + v.completed) changed = true;
+  });
+  if (changed) saveState();
+}
+
+function renderToday() {
+  advanceAll();
+  const box = document.getElementById("todayList");
+  const ids = Object.keys(state.verses);
+  const due = ids.filter(id => dueToday(state.verses[id]));
+  if (ids.length === 0) {
+    box.innerHTML = '<div class="card center"><div class="big-emoji">📖</div><p>No verses yet.</p><button id="todayAdd">Add your first verse</button></div>';
+    document.getElementById("todayAdd").onclick = () => openAdd();
+    return;
+  }
+  if (due.length === 0) {
+    box.innerHTML = '<div class="card center"><div class="big-emoji">🎉</div><h2>All done for today!</h2><p>Everything is practiced. Come back tomorrow — or add more verses.</p></div>';
+    return;
+  }
+  box.innerHTML = due.map(id => {
+    const v = state.verses[id];
+    const locked = lockedToday(v);
+    const label = statusLabel(v);
+    const pct = Math.round(verseProgressPct(v) * 100);
+    return '<button class="tile" data-id="' + id + '">' +
+      '<span class="emoji">' + (v.completed ? "🏆" : locked ? "🌙" : "🧩") + "</span>" +
+      '<span class="t"><b>' + esc(refLabel(v.translation, v.abbrev, v.chapter, v.verse)) +
+      ' <span class="badge">' + VERSION_LABEL[v.translation] + "</span></b>" +
+      "<span>" + esc(label) + "</span>" +
+      '<span class="progress"><div class="' + (v.completed ? "full" : "") + '" style="width:' + pct + '%"></div></span>' +
+      "</span><span class=\"chev\">›</span></button>";
+  }).join("");
+  box.querySelectorAll(".tile").forEach(t => t.addEventListener("click", () => {
+    const v = state.verses[t.dataset.id];
+    if (lockedToday(v)) { showLocked(t.dataset.id); return; }
+    startPractice(t.dataset.id);
+  }));
+}
+
+function showLocked(id) {
+  const v = state.verses[id];
+  practice = null;
+  const msg = v.stageStartDate > todayStr()
+    ? "🌙 Stage " + v.stage + " unlocks tomorrow. Today's work is done — sleep helps memory stick."
+    : v.stage >= STAGES_TOTAL
+      ? "🏆 Verse memorized! Your daily full-verse review starts tomorrow — sleep helps memory stick."
+      : "🌙 Stage " + v.stage + " is complete for today! The next stage unlocks tomorrow — your memory needs sleep to stick.";
+  showScreen("practice");
+  document.getElementById("prTitle").textContent = refLabel(v.translation, v.abbrev, v.chapter, v.verse);
+  document.getElementById("prBody").innerHTML =
+    '<div class="banner info">' + msg + "</div>" +
+    '<div class="card"><p class="verse-text">' + esc(verseText(v.translation, v.abbrev, v.chapter, v.verse)) + "</p>" +
+    '<div class="btn-row"><button id="lockedExtra">Extra practice (optional)</button><button class="secondary" data-back2>Back</button></div></div>';
+  document.getElementById("lockedExtra").onclick = () => startPractice(id, { extra: true });
+  document.querySelector("[data-back2]").onclick = goBack;
+}
+
+function renderVerseList() {
+  const box = document.getElementById("verseList");
+  const ids = Object.keys(state.verses);
+  if (ids.length === 0) {
+    box.innerHTML = '<div class="card center"><div class="big-emoji">📚</div><p>No verses saved yet.</p><button id="vlAdd">Add a verse</button></div>';
+    document.getElementById("vlAdd").onclick = () => openAdd();
+    return;
+  }
+  ids.sort((a, b) => state.verses[b].addedAt - state.verses[a].addedAt);
+  box.innerHTML = ids.map(id => {
+    const v = state.verses[id];
+    const pct = Math.round(verseProgressPct(v) * 100);
+    return '<button class="tile" data-id="' + id + '">' +
+      '<span class="emoji">' + (v.completed ? "🏆" : "📖") + "</span>" +
+      '<span class="t"><b>' + esc(refLabel(v.translation, v.abbrev, v.chapter, v.verse)) +
+      ' <span class="badge ' + (v.completed ? "ok" : "") + '">' + VERSION_LABEL[v.translation] + (v.completed ? " · done" : "") + "</span></b>" +
+      "<span>" + esc(statusLabel(v)) + "</span>" +
+      '<span class="progress"><div class="' + (v.completed ? "full" : "") + '" style="width:' + pct + '%"></div></span>' +
+      "</span><span class=\"chev\">›</span></button>";
+  }).join("");
+  box.querySelectorAll(".tile").forEach(t => t.addEventListener("click", () => showVerseDetail(t.dataset.id)));
+}
+
+function showVerseDetail(id) {
+  const v = state.verses[id];
+  if (!v) return;
+  advanceIfDue(v);
+  const v2 = state.verses[id];
+  showScreen("verse");
+  document.getElementById("vdTitle").textContent = refLabel(v2.translation, v2.abbrev, v2.chapter, v2.verse);
+  const text = verseText(v2.translation, v2.abbrev, v2.chapter, v2.verse);
+  const pct = Math.round(verseProgressPct(v2) * 100);
+  document.getElementById("vdBody").innerHTML =
+    '<div class="card"><span class="badge">' + VERSION_LABEL[v2.translation] + "</span>" +
+    (v2.completed ? '<span class="badge ok">Memorized 🏆</span>' : '<span class="badge warn">Stage ' + v2.stage + " of " + STAGES_TOTAL + "</span>") +
+    '<p class="verse-text" style="margin-top:10px">' + esc(text) + "</p>" +
+    '<div class="progress"><div class="' + (v2.completed ? "full" : "") + '" style="width:' + pct + '%"></div></div>' +
+    '<p class="small muted">' + pct + "% memorized · " + esc(statusLabel(v2)) + "</p>" +
+    '<div class="btn-row">' +
+    (lockedToday(v2)
+      ? '<button id="vdLocked">Done today 🌙</button>'
+      : '<button id="vdPractice">' + (v2.completed ? "Daily review ✍️" : v2.stage === 1 ? "Start Day 1 📖" : "Practice now 🧩") + "</button>") +
+    '<button class="danger" id="vdDelete">Delete</button></div></div>';
+  const lock = document.getElementById("vdLocked");
+  if (lock) lock.onclick = () => showLocked(id);
+  const prac = document.getElementById("vdPractice");
+  if (prac) prac.onclick = () => {
+    if (v2.stage === 1 && !v2.completed) startDay1(id); else startPractice(id);
+  };
+  document.getElementById("vdDelete").onclick = () => {
+    if (confirm("Remove " + refLabel(v2.translation, v2.abbrev, v2.chapter, v2.verse) + " from your verses?")) {
+      delete state.verses[id];
+      saveState();
+      toast("Removed");
+      goBack();
+    }
+  };
+}
+
+/* Day 1 confirmation */
+function startDay1(id) {
+  const v = state.verses[id];
+  showScreen("practice");
+  document.getElementById("prTitle").textContent = refLabel(v.translation, v.abbrev, v.chapter, v.verse);
+  const text = verseText(v.translation, v.abbrev, v.chapter, v.verse);
+  document.getElementById("prBody").innerHTML =
+    '<div class="banner info">Day 1 — read this verse slowly a few times, then tap the button below.</div>' +
+    '<div class="card"><p class="verse-text">' + esc(text) + "</p>" +
+    '<div class="btn-row"><button id="day1Done">I\'ve studied it ✓</button></div></div>';
+  document.getElementById("day1Done").onclick = () => {
+    v.stage = 2;
+    v.rounds = 0;
+    v.stageStartDate = tomorrowStr();
+    v.stageDoneDate = null;
+    saveState();
+    toast("Day 1 complete! Stage 2 unlocks tomorrow.");
+    goBack();
+  };
+}
+
+/* ---------- practice screen ---------- */
+function renderPractice() {
+  const v = state.verses[practice.id];
+  const p = practice;
+  const title = refLabel(v.translation, v.abbrev, v.chapter, v.verse);
+  document.getElementById("prTitle").textContent = title;
+
+  let headHtml = "";
+  if (p.mode === "review") {
+    headHtml = '<div class="banner ok">🏆 Memorized! Daily review — type the whole verse from memory.</div>';
+  } else if (p.extra) {
+    headHtml = '<div class="banner info">Extra practice — doesn\'t count toward today\'s stage.</div>';
+  } else {
+    const pct = Math.round(stagePercent(v.stage) * 100);
+    headHtml = '<div class="banner info">Stage ' + v.stage + " — " + pct + "% of words hidden. Round " +
+      (v.rounds + 1) + " of " + ROUNDS_PER_STAGE + " today.</div>" +
+      '<div class="dots">' + Array.from({ length: ROUNDS_PER_STAGE }, (_, i) =>
+        '<span class="dot ' + (i < v.rounds ? "done" : i === v.rounds ? "now" : "") + '"></span>').join("") + "</div>";
+  }
+
+  const body = p.tokens.map((tok, i) => {
+    if (p.hidden.has(i)) {
+      const w = Math.max(3, Math.min(20, tok.core.length + 2));
+      return '<span>' + esc(tok.pre) + '<input class="blank" style="width:' + w + 'ch" data-i="' + i +
+        '" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="next" aria-label="Fill in the missing word">' +
+        esc(tok.post) + "</span>";
+    }
+    return "<span>" + esc(tok.pre + tok.core + tok.post) + "</span>";
+  }).join(" ");
+
+  document.getElementById("prBody").innerHTML = headHtml +
+    '<div class="card"><p class="verse-text" id="prVerse">' + body + "</p>" +
+    '<div id="prMsg" role="status" aria-live="polite"></div>' +
+    '<div class="btn-row" id="prBtns"></div></div>';
+
+  p.inputs = {};
+  document.querySelectorAll("#prVerse .blank").forEach(inp => {
+    p.inputs[inp.dataset.i] = inp;
+    inp.addEventListener("keydown", e => { if (e.key === "Enter") checkAnswers(); });
+  });
+
+  const btns = document.getElementById("prBtns");
+  if (p.roundDone) {
+    // success panel rendered by finishRound()
+  } else if (p.mode === "review") {
+    btns.innerHTML = '<button id="prCheck">Check</button><button class="secondary" id="prReveal">Show answer</button>';
+  } else {
+    btns.innerHTML = '<button id="prCheck">Check</button><button class="secondary" id="prReveal">Show answers</button><button class="ghost" id="prSkip">Leave practice</button>';
+  }
+  const chk = document.getElementById("prCheck");
+  if (chk) chk.onclick = checkAnswers;
+  const rev = document.getElementById("prReveal");
+  if (rev) rev.onclick = revealAnswers;
+  const sk = document.getElementById("prSkip");
+  if (sk) sk.onclick = goBack;
+
+  // focus first empty blank
+  const first = Object.values(p.inputs).find(inp => !inp.value && !inp.classList.contains("correct"));
+  if (first) first.focus({ preventScroll: true });
+}
+
+function checkAnswers() {
+  const p = practice;
+  if (p.roundDone) return;
+  let allCorrect = true, anyFilled = false;
+  for (const idx of p.hidden) {
+    const inp = p.inputs[idx];
+    const tok = p.tokens[idx];
+    if (!inp || !tok) continue;              // defensive (degenerate verses)
+    const core = tok.core;
+    if (!inp.value.trim()) { allCorrect = false; continue; }
+    anyFilled = true;
+    if (normalizeWord(inp.value) === normalizeWord(core)) {
+      inp.classList.add("correct"); inp.classList.remove("wrong");
+      inp.disabled = true;
+    } else {
+      inp.classList.add("wrong"); inp.classList.remove("correct");
+      allCorrect = false;
+    }
+  }
+  p.checked = true;
+  const msg = document.getElementById("prMsg");
+  if (allCorrect && anyFilled) {
+    finishRound();
+  } else {
+    const wrongCount = Object.values(p.inputs).filter(i => i.classList.contains("wrong")).length;
+    msg.innerHTML = '<div class="banner bad">' + (wrongCount > 0
+      ? "❌ " + wrongCount + " word" + (wrongCount > 1 ? "s" : "") + " still wrong — check the red boxes and try again."
+      : "Fill in every blank, then press Check.") + "</div>";
+  }
+}
+
+function revealAnswers() {
+  const p = practice;
+  if (p.roundDone) return;
+  for (const idx of p.hidden) {
+    const inp = p.inputs[idx];
+    const tok = p.tokens[idx];
+    if (!inp || !tok) continue;              // defensive (degenerate verses)
+    inp.value = tok.core;
+    inp.classList.add("correct"); inp.classList.remove("wrong");
+    inp.disabled = true;
+  }
+  finishRound(true);
+}
+
+function finishRound(revealed) {
+  const p = practice;
+  const v = state.verses[p.id];
+  p.roundDone = true;
+  if (p.mode === "review") {
+    if (!p.extra) { v.lastReviewDate = todayStr(); saveState(); }
+    document.getElementById("prMsg").innerHTML =
+      '<div class="banner ok">' + (p.extra ? "🌟 Nice recall!" : "🏆 Review complete for today! See you tomorrow.") + "</div>";
+    document.getElementById("prBtns").innerHTML =
+      '<button id="prDone">Done</button>' + (p.extra ? "" : '<button class="secondary" id="prMore">Review again anyway</button>');
+    document.getElementById("prDone").onclick = goBack;
+    const more = document.getElementById("prMore");
+    if (more) more.onclick = () => { startPractice(p.id, { extra: true }); };
+  } else if (p.extra) {
+    document.getElementById("prMsg").innerHTML = '<div class="banner ok">🌟 Nice! Extra practice doesn\'t change today\'s stage.</div>';
+    document.getElementById("prBtns").innerHTML = '<button id="prAgain">Another round</button><button id="prDone">Done</button>';
+    document.getElementById("prAgain").onclick = () => { drawRound(); renderPractice(); };
+    document.getElementById("prDone").onclick = goBack;
+  } else {
+    v.rounds += 1;
+    if (v.rounds >= ROUNDS_PER_STAGE) v.stageDoneDate = todayStr();
+    saveState();
+    if (v.rounds >= ROUNDS_PER_STAGE) {
+      const last = v.stage >= STAGES_TOTAL;
+      document.getElementById("prMsg").innerHTML =
+        '<div class="banner ok">' + (last
+          ? "🎉 Verse memorized! Your daily full-verse review starts tomorrow."
+          : "🎉 Stage " + v.stage + " complete — all 5 rounds! Stage " + (v.stage + 1) + " (" +
+            Math.round(stagePercent(v.stage + 1) * 100) + "% hidden) unlocks tomorrow.") + "</div>";
+      document.getElementById("prBtns").innerHTML = '<button id="prDone">Done for today</button>';
+      document.getElementById("prDone").onclick = goBack;
+    } else {
+      document.getElementById("prMsg").innerHTML =
+        '<div class="banner ok">✅ Round ' + v.rounds + " of " + ROUNDS_PER_STAGE + " complete!" +
+        (revealed ? " (answers were shown)" : "") + "</div>";
+      document.getElementById("prBtns").innerHTML =
+        '<button id="prNext">Next round ›</button><button class="ghost" id="prDone">Done for now</button>';
+      document.getElementById("prNext").onclick = () => { drawRound(); renderPractice(); };
+      document.getElementById("prDone").onclick = goBack;
+    }
+  }
+}
+
+/* ---------- add verse ---------- */
+let addTranslation = "bsb";
+let addBookIdx = 0, addChapter = 1;
+
+function openAdd() {
+  showScreen("add");
+  const bs = document.getElementById("addBook");
+  bs.innerHTML = BOOKS.map((b, i) => '<option value="' + i + '">' + esc(b.name) + "</option>").join("");
+  bs.value = String(addBookIdx);
+  fillAddChapters();
+  renderAddVerses(true);
+  document.getElementById("refSearch").value = "";
+  document.getElementById("refSearchMsg").textContent = "";
+}
+function fillAddChapters() {
+  const cs = document.getElementById("addChapter");
+  const n = BOOKS[addBookIdx].chapters;
+  cs.innerHTML = Array.from({ length: n }, (_, i) => '<option value="' + (i + 1) + '">Chapter ' + (i + 1) + "</option>").join("");
+  cs.value = String(addChapter);
+}
+/* preserve=true keeps the user's checked verses across a re-render
+   (translation switch, re-entering the screen). */
+function renderAddVerses(preserve) {
+  const book = BOOKS[addBookIdx];
+  const verses = DATA[addTranslation][addBookIdx].chapters[addChapter - 1];
+  const box = document.getElementById("addVerseList");
+  const checkedBefore = preserve
+    ? Array.from(box.querySelectorAll("input:checked")).map(c => c.dataset.v)
+    : [];
+  // Empty strings = verses the translation merges/omits (e.g. WEB Luke 17:36) — skip them.
+  box.innerHTML = verses.map((text, i) => text
+    ? '<label class="vrow" for="av' + i + '" style="cursor:pointer">' +
+      '<input type="checkbox" data-v="' + (i + 1) + '" id="av' + i + '">' +
+      '<span class="vt"><span class="vn">' + (i + 1) + "</span>" + esc(text) + "</span></label>"
+    : '').join("");
+  if (checkedBefore.length) {
+    checkedBefore.forEach(v => {
+      const cb = box.querySelector('input[data-v="' + v + '"]');
+      if (cb) cb.checked = true;
+    });
+  }
+  updateAddCount();
+  box.querySelectorAll("input").forEach(c => c.addEventListener("change", updateAddCount));
+}
+function updateAddCount() {
+  const n = document.querySelectorAll("#addVerseList input:checked").length;
+  const btn = document.getElementById("addConfirm");
+  btn.disabled = n === 0;
+  btn.textContent = n === 0
+    ? "Add verses to memorize"
+    : "Add " + n + " verse" + (n > 1 ? "s" : "") + " to memorize";
+}
+function confirmAdd() {
+  const checked = Array.from(document.querySelectorAll("#addVerseList input:checked")).map(c => Number(c.dataset.v));
+  if (!checked.length) return;
+  let added = 0, dupes = 0;
+  checked.forEach(v => {
+    const id = verseId(addTranslation, BOOKS[addBookIdx].abbrev, addChapter, v);
+    if (state.verses[id]) { dupes++; return; }
+    state.verses[id] = {
+      id, translation: addTranslation, abbrev: BOOKS[addBookIdx].abbrev,
+      chapter: addChapter, verse: v, addedAt: Date.now(),
+      stage: 1, rounds: 0, stageStartDate: todayStr(), stageDoneDate: null,
+      completed: false, completedAt: null, lastReviewDate: null
+    };
+    added++;
+  });
+  saveState();
+  toast(added + " verse" + (added !== 1 ? "s" : "") + " added" + (dupes ? " (" + dupes + " already saved)" : "") + " — Day 1 is ready today!");
+  document.querySelectorAll("#addVerseList input:checked").forEach(c => { c.checked = false; });
+  updateAddCount();
+  navStack.length = 0;
+  showScreen("home", false);
+}
+
+document.getElementById("addTransSeg").querySelectorAll("button").forEach(b =>
+  b.addEventListener("click", () => {
+    addTranslation = b.dataset.tr;
+    document.getElementById("addTransSeg").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+    renderAddVerses(true);            // keep the user's checked verses
+  }));
+document.getElementById("addBook").addEventListener("change", e => { addBookIdx = Number(e.target.value); addChapter = 1; fillAddChapters(); renderAddVerses(); });
+document.getElementById("addChapter").addEventListener("change", e => { addChapter = Number(e.target.value); renderAddVerses(); });
+document.getElementById("selectAllVerses").addEventListener("click", () => {
+  document.querySelectorAll("#addVerseList input").forEach(c => { c.checked = true; });
+  updateAddCount();
+});
+document.getElementById("clearVerses").addEventListener("click", () => {
+  document.querySelectorAll("#addVerseList input").forEach(c => { c.checked = false; });
+  updateAddCount();
+});
+document.getElementById("addConfirm").addEventListener("click", confirmAdd);
+
+/* reference search: "John 3:16", "john 3 16", "John3:16", "Psalm 23:1-4" (range),
+   "Romans 8" (chapter only) */
+document.getElementById("refSearchBtn").addEventListener("click", () => jumpToRef());
+document.getElementById("refSearch").addEventListener("keydown", e => { if (e.key === "Enter") jumpToRef(); });
+function jumpToRef() {
+  const q = document.getElementById("refSearch").value.trim();
+  const msg = document.getElementById("refSearchMsg");
+  if (!q) return;
+  const m = q.replace(/\s+/g, " ")
+    .match(/^(.+?)\s*(\d+)(?:(?:\s*[:.\-]\s*|\s+)(\d+)(?:\s*[-–]\s*(\d+))?)?$/);
+  if (!m) { msg.textContent = "Couldn't read that. Try a format like “John 3:16”."; return; }
+  const namePart = m[1].trim().toLowerCase();
+  const bi = BOOKS.findIndex(b => {
+    const n = b.name.toLowerCase();
+    return n === namePart || n.startsWith(namePart) || namePart.startsWith(n) || b.abbrev.toLowerCase() === namePart;
+  });
+  if (bi < 0) { msg.textContent = "Book “" + m[1].trim() + "” not found."; return; }
+  const book = BOOKS[bi];
+  const ch = Number(m[2]);
+  if (ch < 1 || ch > book.chapters) { msg.textContent = "Chapter " + ch + " doesn't exist in " + book.name + "."; return; }
+  addBookIdx = bi; addChapter = ch;
+  document.getElementById("addBook").value = String(bi);
+  fillAddChapters();
+  renderAddVerses();
+  const verses = DATA[addTranslation][bi].chapters[ch - 1];
+  let v1 = m[3] ? Number(m[3]) : null;
+  let v2 = m[4] ? Number(m[4]) : null;
+  if (v1 === null) {
+    msg.textContent = "Showing " + book.name + " " + ch + " — check verses, then press “Add”.";
+    return;
+  }
+  if (v2 === null) v2 = v1;                  // single verse
+  if (v2 < v1) { const t = v1; v1 = v2; v2 = t; }
+  const maxV = verses.length;
+  if (v1 > maxV) { msg.textContent = "Verse " + v1 + " doesn't exist in " + book.name + " " + ch + "."; return; }
+  if (v2 !== null && v2 > maxV) v2 = maxV;
+  let first = null, n = 0;
+  for (let v = v1; v <= v2; v++) {
+    if (!verses[v - 1]) continue;            // translation merges/omits this verse
+    const cb = document.querySelector('#addVerseList input[data-v="' + v + '"]');
+    if (cb) { cb.checked = true; n++; if (!first) first = cb; }
+  }
+  updateAddCount();
+  if (first) first.scrollIntoView({ block: "center" });
+  if (n === 0) {
+    msg.textContent = "No text available for " + book.name + " " + ch +
+      (v2 > v1 ? ":" + v1 + "-" + v2 : ":" + v1) + " in this translation.";
+  } else {
+    msg.textContent = "Found " + book.name + " " + ch + (v2 > v1 ? " verses " + v1 + "-" + v2 : ":" + v1) +
+      " — " + n + " verse" + (n > 1 ? "s" : "") + " checked, press “Add”.";
+  }
+}
+
+/* ---------- browse ---------- */
+let browseTranslation = "bsb", browseBookIdx = 0, browseChapter = 1;
+function openBrowse() {
+  showScreen("browse");
+  const bs = document.getElementById("browseBook");
+  bs.innerHTML = BOOKS.map((b, i) => '<option value="' + i + '">' + esc(b.name) + "</option>").join("");
+  bs.value = String(browseBookIdx);
+  fillBrowseChapters();
+  renderBrowse();
+}
+function fillBrowseChapters() {
+  const cs = document.getElementById("browseChapter");
+  const n = BOOKS[browseBookIdx].chapters;
+  cs.innerHTML = Array.from({ length: n }, (_, i) => '<option value="' + (i + 1) + '">' + (i + 1) + "</option>").join("");
+  cs.value = String(browseChapter);
+}
+function renderBrowse() {
+  const book = BOOKS[browseBookIdx];
+  const verses = DATA[browseTranslation][browseBookIdx].chapters[browseChapter - 1];
+  document.getElementById("browseHeading").textContent = book.name + " " + browseChapter + " · " + VERSION_LABEL[browseTranslation];
+  const box = document.getElementById("browseText");
+  // Empty strings = verses the translation merges/omits — skip them.
+  box.innerHTML = verses.map((text, i) => text
+    ? '<div class="browse-verse"><span class="num">' + (i + 1) + "</span>" + esc(text) +
+      '<button class="addbtn" data-v="' + (i + 1) + '" title="Add verse ' + (i + 1) + ' to memorize" aria-label="Add ' + esc(book.name) + " " + browseChapter + ":" + (i + 1) + ' to memorize">＋</button></div>'
+    : '').join("");
+  box.querySelectorAll(".addbtn").forEach(b => b.addEventListener("click", () => {
+    const v = Number(b.dataset.v);
+    const id = verseId(browseTranslation, book.abbrev, browseChapter, v);
+    if (state.verses[id]) { toast("Already in your verses"); return; }
+    state.verses[id] = {
+      id, translation: browseTranslation, abbrev: book.abbrev, chapter: browseChapter, verse: v,
+      addedAt: Date.now(), stage: 1, rounds: 0, stageStartDate: todayStr(), stageDoneDate: null,
+      completed: false, completedAt: null, lastReviewDate: null
+    };
+    saveState();
+    toast("Added " + book.name + " " + browseChapter + ":" + v + " — Day 1 ready!");
+  }));
+  document.getElementById("browsePrev").disabled = !(browseBookIdx > 0 || browseChapter > 1);
+  const lastBook = BOOKS.length - 1;
+  document.getElementById("browseNext").disabled = !(browseBookIdx < lastBook || browseChapter < BOOKS[browseBookIdx].chapters);
+}
+document.getElementById("browseTransSeg").querySelectorAll("button").forEach(b =>
+  b.addEventListener("click", () => {
+    browseTranslation = b.dataset.tr;
+    document.getElementById("browseTransSeg").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+    renderBrowse();
+  }));
+document.getElementById("browseBook").addEventListener("change", e => { browseBookIdx = Number(e.target.value); browseChapter = 1; fillBrowseChapters(); renderBrowse(); });
+document.getElementById("browseChapter").addEventListener("change", e => { browseChapter = Number(e.target.value); renderBrowse(); });
+document.getElementById("browsePrev").addEventListener("click", () => {
+  if (browseChapter > 1) browseChapter--;
+  else if (browseBookIdx > 0) { browseBookIdx--; browseChapter = BOOKS[browseBookIdx].chapters; }
+  fillBrowseChapters(); renderBrowse();
+});
+document.getElementById("browseNext").addEventListener("click", () => {
+  if (browseChapter < BOOKS[browseBookIdx].chapters) browseChapter++;
+  else if (browseBookIdx < BOOKS.length - 1) { browseBookIdx++; browseChapter = 1; }
+  fillBrowseChapters(); renderBrowse();
+});
+
+/* ---------- settings ---------- */
+function renderSettings() {
+  document.getElementById("themeSeg").querySelectorAll("button").forEach(b =>
+    b.classList.toggle("on", b.dataset.th === state.settings.theme));
+  document.getElementById("notifToggle").checked = !!state.settings.notifEnabled;
+  document.getElementById("notifTime").value =
+    String(state.settings.notifHour).padStart(2, "0") + ":" + String(state.settings.notifMin).padStart(2, "0");
+  updateNotifStatus();
+}
+document.getElementById("themeSeg").querySelectorAll("button").forEach(b =>
+  b.addEventListener("click", () => { state.settings.theme = b.dataset.th; saveState(); applyTheme(); renderSettings(); }));
+document.getElementById("themeBtn").addEventListener("click", () => {
+  const dark = isDark();
+  state.settings.theme = dark ? "light" : "dark";
+  saveState(); applyTheme();
+});
+
+document.getElementById("notifToggle").addEventListener("change", async e => {
+  state.settings.notifEnabled = e.target.checked;
+  if (state.settings.notifEnabled) {
+    const ok = await ensureNotificationPermission();
+    if (!ok) {
+      toast("Notification permission was declined — reminders may not appear.");
+    }
+    if (window.AndroidBridge) window.AndroidBridge.setReminder(true, state.settings.notifHour, state.settings.notifMin);
+    scheduleWebReminder();
+  } else if (window.AndroidBridge) {
+    window.AndroidBridge.setReminder(false);
+  }
+  saveState(); updateNotifStatus();
+});
+document.getElementById("notifTime").addEventListener("change", e => {
+  const [h, m] = e.target.value.split(":").map(Number);
+  state.settings.notifHour = isNaN(h) ? 7 : h;
+  state.settings.notifMin = isNaN(m) ? 0 : m;
+  saveState();
+  if (window.AndroidBridge) window.AndroidBridge.setReminder(!!state.settings.notifEnabled, state.settings.notifHour, state.settings.notifMin);
+  scheduleWebReminder();
+  updateNotifStatus();
+});
+document.getElementById("helpBtn").addEventListener("click", () => showScreen("help"));
+document.getElementById("helpDone").addEventListener("click", goBack);
+document.getElementById("resetBtn").addEventListener("click", () => {
+  if (confirm("Reset ALL progress? Your saved verses start over from Day 1.")) {
+    Object.values(state.verses).forEach(v => {
+      v.stage = 1;
+      v.rounds = 0;
+      v.stageStartDate = todayStr();
+      v.stageDoneDate = null;
+      v.completed = false;
+      v.completedAt = null;
+      v.lastReviewDate = null;
+      v.pool = null; v.used = null; v.poolStage = null;
+    });
+    saveState();
+    toast("Progress reset — every verse starts again from Day 1.");
+    navStack.length = 0;
+    showScreen("home", false);
+  }
+});
+
+/* ---------- notifications ---------- */
+function updateNotifStatus() {
+  const el = document.getElementById("notifStatus");
+  if (!state.settings.notifEnabled) { el.textContent = "Reminders are off."; return; }
+  const time = String(state.settings.notifHour).padStart(2, "0") + ":" + String(state.settings.notifMin).padStart(2, "0");
+  if (window.AndroidBridge) { el.textContent = "Daily reminder set for " + time + " (Android app)."; return; }
+  if (!notifSupported()) { el.textContent = "This browser doesn't support notifications."; return; }
+  if (Notification.permission === "granted") {
+    el.textContent = "Daily reminder for " + time + " — fires while the app is open, or the next time you open it.";
+  } else if (Notification.permission === "denied") {
+    el.textContent = "Notifications are blocked for this site in your browser settings — the Android app can still remind you.";
+  } else {
+    el.innerHTML = "Allow notifications so the daily reminder can reach you. " +
+      '<button class="secondary" id="notifAllow" style="margin-left:6px">Allow</button>';
+    document.getElementById("notifAllow").onclick = async () => {
+      const ok = await ensureNotificationPermission();
+      if (ok) {
+        if (window.AndroidBridge) window.AndroidBridge.setReminder(true, state.settings.notifHour, state.settings.notifMin);
+        scheduleWebReminder();
+        toast(ok ? "Notifications allowed — reminders are on." : "Permission was declined.");
+      }
+      updateNotifStatus();
+    };
+  }
+}
+function notifSupported() { return typeof Notification !== "undefined" && Notification !== null; }
+async function ensureNotificationPermission() {
+  if (window.AndroidBridge) return true;                 // native handles it
+  if (!notifSupported()) return false;
+  if (Notification.permission === "granted") return true;
+  try { return (await Notification.requestPermission()) === "granted"; } catch (e) { return false; }
+}
+function showWebNotification(title, body) {
+  try {
+    if (window.AndroidBridge) return;                    // native notification path
+    if (notifSupported() && Notification.permission === "granted") {
+      const n = new Notification(title, { body, icon: "icons/icon-192.png" });
+      n.onclick = () => { window.focus(); n.close(); };
+    }
+  } catch (e) { /* file:// may throw on some browsers — ignore */ }
+}
+/* Web best-effort scheduler: fires at the reminder time while the page is open,
+   plus a catch-up when the app is opened after the time. */
+let webNotifTimer = null;
+function scheduleWebReminder() {
+  clearTimeout(webNotifTimer);
+  if (!state.settings.notifEnabled || window.AndroidBridge) return;
+  if (!notifSupported() || Notification.permission !== "granted") return;
+  const now = new Date();
+  const target = new Date();
+  target.setHours(state.settings.notifHour, state.settings.notifMin, 0, 0);
+  if (target <= now) {
+    // catch-up: remind now if not already reminded today
+    if (state.settings.lastNotifiedDate !== todayStr()) {
+      state.settings.lastNotifiedDate = todayStr();
+      saveState();
+      showWebNotification("📖 Time to memorize!", "Your daily verses are ready.");
+    }
+    return;
+  }
+  webNotifTimer = setTimeout(() => {
+    showWebNotification("📖 Time to memorize!", "Your daily verses are ready.");
+    state.settings.lastNotifiedDate = todayStr();
+    saveState();
+    scheduleWebReminder(); // next day
+  }, target - now);
+}
+
+/* Android bridge: persist reminder settings into the native app on launch */
+function syncAndroidBridge() {
+  if (window.AndroidBridge && typeof window.AndroidBridge.setReminder === "function") {
+    window.AndroidBridge.setReminder(!!state.settings.notifEnabled, state.settings.notifHour, state.settings.notifMin);
+  }
+}
+
+/* ---------- theme ---------- */
+function isDark() {
+  if (state.settings.theme === "dark") return true;
+  if (state.settings.theme === "light") return false;
+  return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+}
+function applyTheme() {
+  const dark = isDark();
+  document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+  document.getElementById("themeBtn").textContent = dark ? "☀️" : "🌙";
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.content = dark ? "#161512" : "#f5f3ee";
+}
+if (window.matchMedia) {
+  try {
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+      if (state.settings.theme === "system") applyTheme();
+    });
+  } catch (e) { /* older browsers */ }
+}
+
+/* ---------- home tiles ---------- */
+document.getElementById("todayTile").addEventListener("click", () => showScreen("today"));
+document.getElementById("versesTile").addEventListener("click", () => showScreen("verses"));
+document.getElementById("addTile").addEventListener("click", () => openAdd());
+document.getElementById("browseTile").addEventListener("click", () => openBrowse());
+document.getElementById("settingsTile").addEventListener("click", () => showScreen("settings"));
+document.getElementById("versesAddBtn").addEventListener("click", () => openAdd());
+document.getElementById("welcomeStart").addEventListener("click", () => {
+  state.settings.firstRun = false; saveState();
+  showScreen("home", false); navStack.length = 0;
+});
+document.getElementById("welcomeHelp").addEventListener("click", () => showScreen("help"));
+
+/* ---------- init ---------- */
+applyTheme();
+syncAndroidBridge();
+scheduleWebReminder();
+if (state.settings.firstRun) {
+  showScreen("welcome", false);
+} else {
+  showScreen("home", false);
+}
+
+/* service worker (offline PWA support) */
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+</script>
+</body>
+</html>

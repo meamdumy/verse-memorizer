@@ -1,0 +1,15 @@
+# build artifacts
+android/build/
+tools/debug.keystore
+tools/__pycache__/
+*.idsig
+
+# intermediate scrape/test files (regenerable via tools/)
+raw/webu/
+raw/*_tmp.json
+raw/en_web_partial.json
+raw/*.html
+
+# OS junk
+Thumbs.db
+.DS_Store
