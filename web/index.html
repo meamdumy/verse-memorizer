@@ -192,7 +192,10 @@
 
   /* Scripture is set like a printed page: serif, generous leading, rubric-red
      verse numbers. This is the one bold element of the app. */
-  .verse-text { font-family: var(--serif); font-size: 20px; line-height: 1.9; }
+  .verse-text { font-family: var(--serif); font-size: var(--verse-size, 20px); line-height: 1.9; }
+  html[data-verse-size="small"] { --verse-size: 17px; }
+  html[data-verse-size="normal"] { --verse-size: 20px; }
+  html[data-verse-size="large"] { --verse-size: 25px; }
   .verse-text .ref {
     display: block; font-family: var(--serif); font-weight: 700; margin-bottom: 8px;
     color: var(--rubric); font-size: 15px; letter-spacing: .02em;
@@ -203,7 +206,7 @@
   .blank {
     display: inline-block; border: none; border-bottom: 2px solid var(--accent);
     background: transparent; color: var(--text);
-    font: inherit; font-size: 19px; padding: 2px 6px; margin: 0 1px; text-align: center;
+    font: inherit; font-size: calc(var(--verse-size, 20px) - 1px); padding: 2px 6px; margin: 0 1px; text-align: center;
     min-width: 44px; outline: none; border-radius: 0;
   }
   .blank:focus { border-bottom-color: var(--rubric); }
@@ -269,11 +272,14 @@
   .browse-verse { padding: 6px 0; }
   .browse-verse .num { color: var(--rubric); font-family: var(--serif); font-weight: 700; font-size: 12px; margin-right: 6px; }
   .center { text-align: center; }
-  .big-emoji { line-height: 1; }
+  .big-emoji { line-height: 1; color: var(--accent); opacity: .9; }
   /* Material icons replacing emoji glyphs */
   svg.ic { width: 1.1em; height: 1.1em; vertical-align: -0.18em; fill: currentColor; flex: none; }
   .tile .emoji svg.ic { width: 26px; height: 26px; }
   .big-emoji svg.ic { width: 56px; height: 56px; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  }
   .addbtn { display: inline-flex; align-items: center; justify-content: center; }
   .addbtn svg.ic { width: 22px; height: 22px; }
 
@@ -312,7 +318,7 @@
   <!-- ============ HOME ============ -->
   <section class="screen" id="screen-home">
     <button class="tile" id="todayTile">
-      <span class="emoji"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M0 0h24v24H0V0z" fill="none"/><path d="M19.07 4.93l-1.41 1.41C19.1 7.79 20 9.79 20 12c0 4.42-3.58 8-8 8s-8-3.58-8-8c0-4.08 3.05-7.44 7-7.93v2.02C8.16 6.57 6 9.03 6 12c0 3.31 2.69 6 6 6s6-2.69 6-6c0-1.66-.67-3.16-1.76-4.24l-1.41 1.41C15.55 9.9 16 10.9 16 12c0 2.21-1.79 4-4 4s-4-1.79-4-4c0-1.86 1.28-3.41 3-3.86v2.14c-.6.35-1 .98-1 1.72 0 1.1.9 2 2 2s2-.9 2-2c0-.74-.4-1.38-1-1.72V2h-1C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10c0-2.76-1.12-5.26-2.93-7.07z"/></svg></span>
+      <span class="emoji"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19.07 4.93l-1.41 1.41C19.1 7.79 20 9.79 20 12c0 4.42-3.58 8-8 8s-8-3.58-8-8c0-4.08 3.05-7.44 7-7.93v2.02C8.16 6.57 6 9.03 6 12c0 3.31 2.69 6 6 6s6-2.69 6-6c0-1.66-.67-3.16-1.76-4.24l-1.41 1.41C15.55 9.9 16 10.9 16 12c0 2.21-1.79 4-4 4s-4-1.79-4-4c0-1.86 1.28-3.41 3-3.86v2.14c-.6.35-1 .98-1 1.72 0 1.1.9 2 2 2s2-.9 2-2c0-.74-.4-1.38-1-1.72V2h-1C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10c0-2.76-1.12-5.26-2.93-7.07z"/></svg></span>
       <span class="t"><b>Today's practice</b><span id="todaySub">…</span></span>
       <span class="chev">›</span>
     </button>
@@ -440,12 +446,18 @@
         <button data-th="light">Light</button>
         <button data-th="dark">Dark</button>
       </div>
+      <label class="field-label" for="textSize">Verse text size</label>
+      <div class="seg" id="textSizeSeg" role="group" aria-label="Verse text size">
+        <button data-ts="small">Small</button>
+        <button data-ts="normal">Normal</button>
+        <button data-ts="large">Large</button>
+      </div>
     </div>
     <div class="card">
       <h2>Daily reminder</h2>
       <div class="switch-row">
         <b>Remind me every day</b>
-        <span class="switch"><input type="checkbox" id="notifToggle"><span class="slider"></span></span>
+        <span class="switch"><input type="checkbox" id="notifToggle" aria-label="Enable daily reminders"><span class="slider"></span></span>
       </div>
       <div class="switch-row" id="notifTimeRow">
         <b>Reminder time</b>
@@ -484,7 +496,7 @@
 
 <script>
 const ICONS = {
-  "track_changes": "<path d=\"M0 0h24v24H0V0z\" fill=\"none\"/><path d=\"M19.07 4.93l-1.41 1.41C19.1 7.79 20 9.79 20 12c0 4.42-3.58 8-8 8s-8-3.58-8-8c0-4.08 3.05-7.44 7-7.93v2.02C8.16 6.57 6 9.03 6 12c0 3.31 2.69 6 6 6s6-2.69 6-6c0-1.66-.67-3.16-1.76-4.24l-1.41 1.41C15.55 9.9 16 10.9 16 12c0 2.21-1.79 4-4 4s-4-1.79-4-4c0-1.86 1.28-3.41 3-3.86v2.14c-.6.35-1 .98-1 1.72 0 1.1.9 2 2 2s2-.9 2-2c0-.74-.4-1.38-1-1.72V2h-1C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10c0-2.76-1.12-5.26-2.93-7.07z\"/>",
+  "track_changes": "<path d=\"M19.07 4.93l-1.41 1.41C19.1 7.79 20 9.79 20 12c0 4.42-3.58 8-8 8s-8-3.58-8-8c0-4.08 3.05-7.44 7-7.93v2.02C8.16 6.57 6 9.03 6 12c0 3.31 2.69 6 6 6s6-2.69 6-6c0-1.66-.67-3.16-1.76-4.24l-1.41 1.41C15.55 9.9 16 10.9 16 12c0 2.21-1.79 4-4 4s-4-1.79-4-4c0-1.86 1.28-3.41 3-3.86v2.14c-.6.35-1 .98-1 1.72 0 1.1.9 2 2 2s2-.9 2-2c0-.74-.4-1.38-1-1.72V2h-1C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10c0-2.76-1.12-5.26-2.93-7.07z\"/>",
   "menu_book": "<path d=\"M21,5c-1.11-0.35-2.33-0.5-3.5-0.5c-1.95,0-4.05,0.4-5.5,1.5c-1.45-1.1-3.55-1.5-5.5-1.5S2.45,4.9,1,6v14.65 c0,0.25,0.25,0.5,0.5,0.5c0.1,0,0.15-0.05,0.25-0.05C3.1,20.45,5.05,20,6.5,20c1.95,0,4.05,0.4,5.5,1.5c1.35-0.85,3.8-1.5,5.5-1.5 c1.65,0,3.35,0.3,4.75,1.05c0.1,0.05,0.15,0.05,0.25,0.05c0.25,0,0.5-0.25,0.5-0.5V6C22.4,5.55,21.75,5.25,21,5z M21,18.5 c-1.1-0.35-2.3-0.5-3.5-0.5c-1.7,0-4.15,0.65-5.5,1.5V8c1.35-0.85,3.8-1.5,5.5-1.5c1.2,0,2.4,0.15,3.5,0.5V18.5z\"/><path d=\"M17.5,10.5c0.88,0,1.73,0.09,2.5,0.26V9.24C19.21,9.09,18.36,9,17.5,9c-1.7,0-3.24,0.29-4.5,0.83v1.66 C14.13,10.85,15.7,10.5,17.5,10.5z\"/><path d=\"M13,12.49v1.66c1.13-0.64,2.7-0.99,4.5-0.99c0.88,0,1.73,0.09,2.5,0.26V11.9c-0.79-0.15-1.64-0.24-2.5-0.24 C15.8,11.66,14.26,11.96,13,12.49z\"/><path d=\"M17.5,14.33c-1.7,0-3.24,0.29-4.5,0.83v1.66c1.13-0.64,2.7-0.99,4.5-0.99c0.88,0,1.73,0.09,2.5,0.26v-1.52 C19.21,14.41,18.36,14.33,17.5,14.33z\"/>",
   "add": "<path d=\"M0 0h24v24H0z\" fill=\"none\"/><path d=\"M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z\"/>",
   "search": "<path d=\"M0 0h24v24H0z\" fill=\"none\"/><path d=\"M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z\"/>",
@@ -546,7 +558,7 @@ function loadState() {
     verses: {},                       // id -> {id, translation, abbrev, chapter, verse, addedAt,
                                      //        stage, rounds, stageStartDate, stageDoneDate,
                                      //        completed, completedAt, lastReviewDate}
-    settings: { theme: "system", notifEnabled: true, notifHour: 7, notifMin: 0, lastNotifiedDate: null, firstRun: true }
+    settings: { theme: "system", textSize: "normal", notifEnabled: true, notifHour: 7, notifMin: 0, lastNotifiedDate: null, firstRun: true }
   };
 }
 function saveState() {
@@ -786,6 +798,18 @@ const screens = ["welcome", "home", "today", "verses", "verse", "add", "browse",
 let currentScreen = "home";
 const navStack = [];
 
+/* Leaving an unfinished stage round discards those answers — every exit path
+   (system back, Leave practice, Back) must ask first, exactly once. */
+function practiceHasUnsavedAnswers() {
+  const p = practice;
+  return !!(currentScreen === "practice" && p && p.mode === "stage" && !p.extra &&
+            !p.roundDone && Object.keys(p.inputs).some(k => p.inputs[k].value.trim()));
+}
+function confirmLeavePractice() {
+  if (!practiceHasUnsavedAnswers()) return true;
+  return confirm("Leave practice? Your answers for this round will be lost.");
+}
+
 /* Each navigation also pushes a browser history entry, so the Android system
    back button walks the app's own screen stack via window.__vmSystemBack. */
 function showScreen(name, push) {
@@ -826,6 +850,7 @@ window.addEventListener("popstate", () => {
    native shell asks this instead of trusting canGoBack(). */
 window.__vmSystemBack = function () {
   if (!navStack.length) return false;     // nothing in-app to pop -> let the OS exit
+  if (!confirmLeavePractice()) return true;  // user cancelled -> already handled
   if (!window.__vmBackPending) {          // swallow rapid double-presses
     window.__vmBackPending = true;
     history.back();
@@ -833,11 +858,7 @@ window.__vmSystemBack = function () {
   return true;
 };
 document.querySelectorAll("[data-back]").forEach(b => b.addEventListener("click", () => {
-  const p = practice;
-  if (currentScreen === "practice" && p && p.mode === "stage" && !p.extra && !p.roundDone &&
-      Object.keys(p.inputs).some(k => p.inputs[k].value.trim())) {
-    if (!confirm("Leave practice? Your answers for this round will be lost.")) return;
-  }
+  if (!confirmLeavePractice()) return;
   goBack();
 }));
 
@@ -1021,6 +1042,7 @@ function startDay1(id) {
     '<div class="card"><p class="verse-text">' + esc(text) + "</p>" +
     '<div class="btn-row"><button id="day1Done">I\'ve studied it ' + ic("check") + '</button></div></div>';
   document.getElementById("day1Done").onclick = () => {
+    if (!confirmLeavePractice()) return;
     v.stage = 2;
     v.rounds = 0;
     v.stageStartDate = tomorrowStr();
@@ -1085,7 +1107,7 @@ function renderPractice() {
   const rev = document.getElementById("prReveal");
   if (rev) rev.onclick = revealAnswers;
   const sk = document.getElementById("prSkip");
-  if (sk) sk.onclick = goBack;
+  if (sk) sk.onclick = () => { if (confirmLeavePractice()) goBack(); };
 
   // focus first empty blank
   const first = Object.values(p.inputs).find(inp => !inp.value && !inp.classList.contains("correct"));
@@ -1199,6 +1221,11 @@ function wrapSelect(sel) {
   btn.setAttribute("aria-expanded", "false");
   const selLabel = sel.getAttribute("aria-label");
   if (selLabel) btn.setAttribute("aria-label", selLabel);
+  else {
+    const lbl = sel.id && document.querySelector('label[for="' + sel.id + '"]');
+    if (lbl) btn.setAttribute("aria-label", lbl.textContent.trim());
+    else btn.setAttribute("aria-label", "select");
+  }
   const label = document.createElement("span");
   label.className = "dd-label";
   const chev = document.createElement("span");
@@ -1496,6 +1523,8 @@ document.getElementById("browseNext").addEventListener("click", () => {
 function renderSettings() {
   document.getElementById("themeSeg").querySelectorAll("button").forEach(b =>
     b.classList.toggle("on", b.dataset.th === state.settings.theme));
+  document.getElementById("textSizeSeg").querySelectorAll("button").forEach(b =>
+    b.classList.toggle("on", b.dataset.ts === (state.settings.textSize || "normal")));
   document.getElementById("notifToggle").checked = !!state.settings.notifEnabled;
   document.getElementById("notifTime").value =
     String(state.settings.notifHour).padStart(2, "0") + ":" + String(state.settings.notifMin).padStart(2, "0");
@@ -1503,6 +1532,10 @@ function renderSettings() {
 }
 document.getElementById("themeSeg").querySelectorAll("button").forEach(b =>
   b.addEventListener("click", () => { state.settings.theme = b.dataset.th; saveState(); applyTheme(); renderSettings(); }));
+document.getElementById("textSizeSeg").querySelectorAll("button").forEach(b =>
+  b.addEventListener("click", () => {
+    state.settings.textSize = b.dataset.ts; saveState(); applyTextSize(); renderSettings();
+  }));
 
 document.getElementById("notifToggle").addEventListener("change", async e => {
   state.settings.notifEnabled = e.target.checked;
@@ -1650,6 +1683,11 @@ function applyDynamicColors() {
   }
   el.textContent = css;
 }
+function applyTextSize() {
+  const size = state.settings.textSize === "small" || state.settings.textSize === "large"
+    ? state.settings.textSize : "normal";
+  document.documentElement.setAttribute("data-verse-size", size);
+}
 function applyTheme() {
   const dark = isDark();
   document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
@@ -1683,6 +1721,7 @@ document.getElementById("welcomeHelp").addEventListener("click", () => showScree
 
 /* ---------- init ---------- */
 applyDynamicColors();
+applyTextSize();
 applyTheme();
 syncAndroidBridge();
 scheduleWebReminder();
