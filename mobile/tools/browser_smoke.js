@@ -137,20 +137,50 @@ async function main() {
   ok(await ev('document.querySelector(\'#bottombar [data-tab="add"]\').classList.contains("on")'), 'Add tab marked active');
   ok(await ev('!!document.querySelector("#chap-prev") && !!document.querySelector("#chap-next")'), 'merged screen keeps chapter prev/next (browse features)');
   ok(await ev('!document.getElementById("nav-back")'), 'tab switch resets nav stack (root screen, no back button)');
-  // horizontal swipe (rightward) moves to the previous tab: Add -> Verses
-  await ev(`(function(){
-    var app = document.getElementById("app");
-    function mk(type, x, y) {
-      var t = new Touch({ identifier: 1, target: app, clientX: x, clientY: y });
-      return new TouchEvent(type, { touches: type === "touchend" ? [] : [t], changedTouches: [t], bubbles: true, cancelable: true });
+  // Hit-tested swipes via Input.dispatchTouchEvent — the FULL browser input
+  // pipeline (hit-testing + scroll adjustment), unlike JS-dispatched
+  // TouchEvents which bypass it. Every tab must swipe back and forth, both
+  // from neutral content (y=520) and from form-control height (y=300 — on
+  // the Add tab that's the search input, which used to block swipes).
+  const TAB_ORDER = ['home', 'today', 'verses', 'add'];
+  async function hitSwipe(dir, y) { // dir -1 = left (next tab), +1 = right (prev)
+    const xStart = dir < 0 ? 300 : 90;
+    await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: xStart, y }] });
+    await sleep(40);
+    await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: dir < 0 ? 210 : 180, y: y + 3 }] });
+    await sleep(40);
+    await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: dir < 0 ? 120 : 270, y: y + 6 }] });
+    await sleep(40);
+    await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  }
+  const activeTab = async () => await ev('(function(){var on=document.querySelector("#bottombar .bbtn.on");return on?on.getAttribute("data-tab"):"NONE";})()');
+  const swipeFails = [];
+  for (const y of [520, 300]) {
+    for (let i = 0; i < TAB_ORDER.length; i++) {
+      await ev(`document.querySelector('#bottombar [data-tab="${TAB_ORDER[i]}"]').click()`);
+      await sleep(550);
+      await hitSwipe(-1, y);
+      await sleep(700);
+      const p = Math.min(i + 1, TAB_ORDER.length - 1);
+      const gotL = await activeTab();
+      if (gotL !== TAB_ORDER[p]) swipeFails.push(TAB_ORDER[i] + '@y' + y + ' left→' + TAB_ORDER[p] + ' got ' + gotL);
+      // the right swipe runs from wherever that landed and must go back one
+      await hitSwipe(1, y);
+      await sleep(700);
+      const gotR = await activeTab();
+      const wantR = TAB_ORDER[Math.max(p - 1, 0)];
+      if (gotR !== wantR) swipeFails.push(TAB_ORDER[i] + '@y' + y + ' right→' + wantR + ' got ' + gotR);
     }
-    app.dispatchEvent(mk("touchstart", 110, 430));
-    app.dispatchEvent(mk("touchmove", 210, 432));
-    app.dispatchEvent(mk("touchend", 330, 434));
-  })()`);
-  await sleep(450);
-  ok(await ev('document.querySelector(\'#bottombar [data-tab="verses"]\').classList.contains("on")'), 'swipe right switches to previous tab (Verses)');
-  ok(await ev('document.body.textContent.indexOf("My verses") >= 0'), 'landed on My verses after swipe');
+  }
+  ok(swipeFails.length === 0, 'every tab swipes back and forth (neutral + form-control heights)' +
+    (swipeFails.length ? ' — ' + swipeFails.join('; ') : ''));
+  ok(await ev('document.body.textContent.indexOf("My verses") >= 0'), 'landed on My verses after swipe matrix');
+  // Home is leftmost: a right swipe from it must stay put (no-op, not breakage)
+  await ev('document.querySelector(\'#bottombar [data-tab="home"]\').click()');
+  await sleep(550);
+  await hitSwipe(1, 520);
+  await sleep(700);
+  ok(await activeTab() === 'home', 'right swipe from Home (leftmost tab) stays on Home');
   await ev('document.querySelector(\'#bottombar [data-tab="today"]\').click()');
   await sleep(400);
   ok(await ev('!!document.querySelector(".ventry")'), 'Today tab lists the due verse');

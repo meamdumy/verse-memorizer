@@ -47,9 +47,12 @@ app's theme color is mirrored onto the native status bar. Signed with `android/v
 ## Quality gates
 
 - Desktop: 328 unit + 56 browser + 7 PWA-http checks — green.
-- Mobile: 328 unit + 71 browser (390×844 touch emulation, incl. tab swipe) + 7 PWA-http — green.
-- APK: 22 on-device checks (first-run flow, stacked settings rows, no horizontal overflow,
-  tab swipe, theme/status-bar sync, localStorage persistence, zero console errors) — green.
+- Mobile: 328 unit + 73 browser (390×844 touch emulation, incl. a hit-tested
+  swipe matrix: every tab swipes back and forth at neutral and form-control
+  heights) + 7 PWA-http — green.
+- APK: 23 on-device checks (first-run flow, stacked settings rows, no horizontal
+  overflow, per-tab swipe matrix through the real WebView input pipeline,
+  theme/status-bar sync, localStorage persistence, zero console errors) — green.
 - Both UI builds and the APK went through a 1–10 scoring loop (beauty, intuitiveness,
   functionality, optimization, personalization) to all-10s.
 
@@ -58,4 +61,6 @@ app's theme color is mirrored onto the native status bar. Signed with `android/v
 v1.0–v1.6 were the original single-UI PWA (see git log). v2.0 is the Scriptorium rebuild
 split into desktop + mobile, with the Android APK. v2.1 (mobile): Home tab leftmost,
 Add/Browse merged into one tab, sliding tab transitions with horizontal swipe, and a
-monochrome adaptive-icon layer for Android 13+ themed (two-tone) icons.
+monochrome adaptive-icon layer for Android 13+ themed (two-tone) icons. v2.1.1 fixes
+tab swipes: gestures starting on form controls (the Add tab's search/pickers) and in
+the empty area below short screens are now handled, so every tab swipes back and forth.

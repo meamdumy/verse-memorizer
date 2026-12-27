@@ -1467,28 +1467,43 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
   }
   function bindTabSwipe() {
     var st = null;
-    appRoot.addEventListener('touchstart', function (e) {
+    // Bound on document, not #app: on short content #app doesn't cover the
+    // full viewport, and swipes in the empty area below it would otherwise
+    // hit <body> and never reach the handler (dead swipe zones).
+    document.addEventListener('touchstart', function (e) {
       st = null;
       if (modalOpen) return;
       if (!swipeEligible()) return;
       var tag = ((e.target && e.target.tagName) || '').toLowerCase();
-      if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
       var t = e.touches && e.touches[0];
       if (!t) return;
-      st = { x: t.clientX, y: t.clientY, t: Date.now() };
+      // Form controls no longer block swipes outright (the Add tab is mostly
+      // search/pickers — blocking them made the tab unswipeable). Instead a
+      // gesture that starts on a control needs a more decisive flick, so
+      // text-selection drags inside inputs don't switch tabs by accident.
+      st = {
+        x: t.clientX, y: t.clientY, t: Date.now(),
+        form: tag === 'input' || tag === 'select' || tag === 'textarea'
+      };
     }, { passive: true });
-    appRoot.addEventListener('touchend', function (e) {
+    document.addEventListener('touchend', function (e) {
       if (!st) return;
       var s0 = st; st = null;
       var t = e.changedTouches && e.changedTouches[0];
       if (!t) return;
       var dx = t.clientX - s0.x, dy = t.clientY - s0.y;
-      if (Math.abs(dx) < 48) return;                    // too short — ignore
-      if (Math.abs(dx) < Math.abs(dy) * 1.5) return;   // mostly vertical — scroll
-      if (Date.now() - s0.t > 700) return;             // too slow — ignore
+      var adx = Math.abs(dx), ady = Math.abs(dy);
+      if (s0.form) {
+        if (adx < 72) return;                  // short drag on a control — ignore
+        if (adx < ady * 2.5) return;           // not decisively horizontal
+      } else {
+        if (adx < 48) return;                  // too short — ignore
+        if (adx < ady * 1.5) return;           // mostly vertical — scroll
+      }
+      if (Date.now() - s0.t > 700) return;     // too slow — ignore
       swipeStep(dx < 0 ? 1 : -1);
     }, { passive: true });
-    appRoot.addEventListener('touchcancel', function () { st = null; }, { passive: true });
+    document.addEventListener('touchcancel', function () { st = null; }, { passive: true });
   }
 
   // ----------------------------------------------------------------- theme

@@ -164,19 +164,41 @@ async function main() {
   await ev('document.querySelector("#bottombar [data-tab=\'add\']").click()');
   await sleep(450);
   ok(await ev('!!document.querySelector("#ref-search")'), 'merged Add screen in APK');
-  // horizontal swipe (rightward) must move to the previous tab on device
-  await ev(`(function(){
-    var app = document.getElementById("app");
-    function mk(type, x, y) {
-      var t = new Touch({ identifier: 1, target: app, clientX: x, clientY: y });
-      return new TouchEvent(type, { touches: type === "touchend" ? [] : [t], changedTouches: [t], bubbles: true, cancelable: true });
+  // Hit-tested swipes through the real WebView input pipeline
+  // (Input.dispatchTouchEvent — not JS-dispatched TouchEvents): every tab
+  // must swipe back and forth, including from the Add tab's form controls
+  // (the search input sits at y≈300 and used to block swipes entirely).
+  const TAB_ORDER = ['home', 'today', 'verses', 'add'];
+  async function hitSwipe(dir, y) { // dir -1 = left (next tab), +1 = right (prev)
+    const xStart = dir < 0 ? 300 : 90;
+    await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: xStart, y }] });
+    await sleep(40);
+    await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: dir < 0 ? 210 : 180, y: y + 3 }] });
+    await sleep(40);
+    await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: dir < 0 ? 120 : 270, y: y + 6 }] });
+    await sleep(40);
+    await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  }
+  const activeTab = async () => await ev('(function(){var on=document.querySelector("#bottombar .bbtn.on");return on?on.getAttribute("data-tab"):"NONE";})()');
+  const swipeFails = [];
+  for (const y of [520, 300]) {
+    for (let i = 0; i < TAB_ORDER.length; i++) {
+      await ev(`document.querySelector('#bottombar [data-tab="${TAB_ORDER[i]}"]').click()`);
+      await sleep(550);
+      await hitSwipe(-1, y);
+      await sleep(750);
+      const p = Math.min(i + 1, TAB_ORDER.length - 1);
+      const gotL = await activeTab();
+      if (gotL !== TAB_ORDER[p]) swipeFails.push(TAB_ORDER[i] + '@y' + y + ' left→' + TAB_ORDER[p] + ' got ' + gotL);
+      await hitSwipe(1, y);
+      await sleep(750);
+      const gotR = await activeTab();
+      const wantR = TAB_ORDER[Math.max(p - 1, 0)];
+      if (gotR !== wantR) swipeFails.push(TAB_ORDER[i] + '@y' + y + ' right→' + wantR + ' got ' + gotR);
     }
-    app.dispatchEvent(mk("touchstart", 110, 430));
-    app.dispatchEvent(mk("touchmove", 220, 431));
-    app.dispatchEvent(mk("touchend", 330, 433));
-  })()`);
-  await sleep(500);
-  ok(await ev('document.querySelector("#bottombar [data-tab=\'verses\']").classList.contains("on")'), 'horizontal swipe switches tabs on device');
+  }
+  ok(swipeFails.length === 0, 'every tab swipes back and forth on device (both heights)' +
+    (swipeFails.length ? ' — ' + swipeFails.join('; ') : ''));
   await ev('document.querySelector("#bottombar [data-tab=\'add\']").click()');
   await sleep(450);
   await ev('document.querySelector("#ref-search").value = "John 3:16"; document.querySelector("#ref-go").click()');
