@@ -106,7 +106,7 @@ body{
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
-#app{ max-width: 640px; margin: 0 auto; padding: 12px 14px calc(86px + env(safe-area-inset-bottom, 0px)); }
+#app{ max-width: 640px; margin: 0 auto; padding: 12px 14px calc(86px + env(safe-area-inset-bottom, 0px)); position: relative; overflow-x: clip; }
 
 /* ---------- top bar ---------- */
 .topbar{
@@ -140,6 +140,20 @@ body{
 /* ---------- screens & cards ---------- */
 .screen{ animation: screenIn .34s var(--ease) both; }
 @keyframes screenIn{ from{ opacity:0; transform: translateY(10px);} to{ opacity:1; transform:none;} }
+/* tab-to-tab slide: direction-aware. JS (switchTab / swipe) puts .slide-next /
+   .slide-prev on the incoming screen and .leaving on the outgoing one, with
+   --slide-x choosing the exit direction. Reduced-motion users get instant cuts
+   (JS skips the overlay entirely; the global reduce rule below also flattens these). */
+.screen.slide-next{ animation: slideInNext .3s var(--ease) both; }
+.screen.slide-prev{ animation: slideInPrev .3s var(--ease) both; }
+@keyframes slideInNext{ from{ opacity:0; transform: translateX(100%);} to{ opacity:1; transform:none;} }
+@keyframes slideInPrev{ from{ opacity:0; transform: translateX(-100%);} to{ opacity:1; transform:none;} }
+.screen.leaving{
+  position:absolute; top:12px; left:14px; right:14px; margin:0;
+  pointer-events:none; z-index:2;
+  animation: slideOut .3s var(--ease) both;
+}
+@keyframes slideOut{ to{ opacity:0; transform: translateX(var(--slide-x, -100%)); } }
 .card{
   background: var(--surface); border:1px solid var(--line); border-radius: var(--radius);
   box-shadow: var(--shadow-1); padding: 18px; margin-bottom: 14px;
@@ -1238,6 +1252,7 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
   }
   var ICON = {
     book: svg('<path d="M12 6.5C10.5 5 8.5 4.3 6 4.3c-1.1 0-2.1.15-3 .4v13.6c.9-.25 1.9-.4 3-.4 2.5 0 4.5.7 6 2.2 1.5-1.5 3.5-2.2 6-2.2 1.1 0 2.1.15 3 .4V4.7c-.9-.25-1.9-.4-3-.4-2.5 0-4.5.7-6 2.2z"/><path d="M12 6.5v13.6"/>'),
+    home: svg('<path d="M3.5 10.6 12 3.6l8.5 7"/><path d="M5.5 9.4V19.2c0 .83.67 1.5 1.5 1.5h10c.83 0 1.5-.67 1.5-1.5V9.4"/><path d="M9.7 20.7v-5.6h4.6v5.6"/>'),
     plus: svg('<path d="M12 5v14M5 12h14"/>'),
     search: svg('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/>'),
     gear: svg('<circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.08a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55h.08a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.08a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1z"/>'),
@@ -1349,20 +1364,29 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
   });
 
   // -------------------------------------------------------- bottom tab bar
-  // Mobile-first chrome: four thumb-reach tabs. Tapping a tab resets the
-  // navigation stack to that screen (hardware back still walks the stack).
+  // Mobile-first chrome: four thumb-reach tabs, Home leftmost. Tapping a tab
+  // (or swiping between them) resets the navigation stack to that screen and
+  // plays a direction-aware slide (hardware back still walks the stack).
   var bottomBar = null;
   var TABS = [
+    { screen: 'home', icon: 'home', label: 'Home' },
     { screen: 'today', icon: 'flame', label: 'Today' },
     { screen: 'verses', icon: 'list', label: 'Verses' },
     { screen: 'add', icon: 'plus', label: 'Add' },
-    { screen: 'browse', icon: 'search', label: 'Browse' },
   ];
   var TAB_MAP = {
-    home: 'today', today: 'today', locked: 'today',
+    home: 'home', today: 'today', locked: 'today',
     verses: 'verses', detail: 'verses',
-    add: 'add', browse: 'browse',
+    add: 'add', browse: 'add', // browse was merged into add (v2.1)
   };
+  function tabIndexOf(screen) {
+    for (var i = 0; i < TABS.length; i++) if (TABS[i].screen === screen) return i;
+    return -1;
+  }
+  function reducedMotion() {
+    try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
+    catch (e) { return false; }
+  }
   function ensureBottomBar() {
     if (bottomBar) return bottomBar;
     bottomBar = document.createElement('nav');
@@ -1375,14 +1399,43 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
     bottomBar.addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('[data-tab]') : null;
       if (!b) return;
-      var s = b.getAttribute('data-tab');
-      if (current().screen === s) return;
-      nav = [{ screen: s, params: {} }];
-      navIndex = 0;
-      try { history.pushState({ vm: 0 }, ''); } catch (err) { /* file:// */ }
-      render();
+      switchTab(b.getAttribute('data-tab'));
     });
     return bottomBar;
+  }
+  // Switch to a tab: reset the stack, then slide the new screen in from the
+  // side the tab lives on (right tabs slide in from the right, and vice versa).
+  function switchTab(s) {
+    var cur = current();
+    if (!s || cur.screen === s) return;
+    var from = tabIndexOf(TAB_MAP[cur.screen] || '');
+    var to = tabIndexOf(s);
+    if (to < 0) return;
+    nav = [{ screen: s, params: {} }];
+    navIndex = 0;
+    try { history.pushState({ vm: 0 }, ''); } catch (err) { /* file:// */ }
+    renderSlide(from >= 0 && to < from ? -1 : 1);
+  }
+  // Render with a cross-slide: the outgoing screen slides out while the
+  // incoming one slides in from the opposite side. Reduced motion → instant.
+  function renderSlide(dir) {
+    if (reducedMotion()) { render(); return; }
+    var oldEl = $('.screen', appRoot);
+    render();
+    var newEl = $('.screen', appRoot);
+    if (!oldEl || !newEl || oldEl === newEl) return;
+    oldEl.classList.remove('slide-next', 'slide-prev');
+    oldEl.classList.add('leaving');
+    oldEl.style.setProperty('--slide-x', dir > 0 ? '-100%' : '100%');
+    appRoot.appendChild(oldEl); // overlay: it was detached by the innerHTML swap
+    newEl.classList.add(dir > 0 ? 'slide-next' : 'slide-prev');
+    var done = false;
+    function cleanup() {
+      if (done) return; done = true;
+      if (oldEl.parentNode) oldEl.parentNode.removeChild(oldEl);
+    }
+    oldEl.addEventListener('animationend', cleanup);
+    setTimeout(cleanup, 480); // fallback if animationend never fires
   }
   function updateBottomBar(cur) {
     var bar = ensureBottomBar();
@@ -1394,6 +1447,48 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
       b.classList.toggle('on', on2);
       if (on2) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
+  }
+
+  // ------------------------------------------------------------- swipe nav
+  // Horizontal swipe moves between tabs (like the platform tab patterns).
+  // Gated to root tab screens so it never fights vertical scrolling, form
+  // inputs, or sub-screens like settings; practice/welcome are excluded too.
+  function swipeEligible() {
+    var cur = current();
+    if (cur.screen === 'practice' || cur.screen === 'welcome' || cur.screen === 'boot') return false;
+    return tabIndexOf(TAB_MAP[cur.screen] || '') >= 0;
+  }
+  function swipeStep(dir) {
+    var idx = tabIndexOf(TAB_MAP[current().screen] || '');
+    if (idx < 0) return;
+    var ni = idx + dir;
+    if (ni < 0 || ni >= TABS.length) return;
+    switchTab(TABS[ni].screen);
+  }
+  function bindTabSwipe() {
+    var st = null;
+    appRoot.addEventListener('touchstart', function (e) {
+      st = null;
+      if (modalOpen) return;
+      if (!swipeEligible()) return;
+      var tag = ((e.target && e.target.tagName) || '').toLowerCase();
+      if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
+      var t = e.touches && e.touches[0];
+      if (!t) return;
+      st = { x: t.clientX, y: t.clientY, t: Date.now() };
+    }, { passive: true });
+    appRoot.addEventListener('touchend', function (e) {
+      if (!st) return;
+      var s0 = st; st = null;
+      var t = e.changedTouches && e.changedTouches[0];
+      if (!t) return;
+      var dx = t.clientX - s0.x, dy = t.clientY - s0.y;
+      if (Math.abs(dx) < 48) return;                    // too short — ignore
+      if (Math.abs(dx) < Math.abs(dy) * 1.5) return;   // mostly vertical — scroll
+      if (Date.now() - s0.t > 700) return;             // too slow — ignore
+      swipeStep(dx < 0 ? 1 : -1);
+    }, { passive: true });
+    appRoot.addEventListener('touchcancel', function () { st = null; }, { passive: true });
   }
 
   // ----------------------------------------------------------------- theme
@@ -1425,13 +1520,13 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
   var SCREENS = {};
   function render() {
     var cur = current();
+    if (cur.screen === 'browse') cur.screen = 'add'; // merged tab (v2.1)
     var fn = SCREENS[cur.screen] || SCREENS.home;
     applyTheme();
     appRoot.innerHTML = fn(cur.params || {});
     var root = appRoot;
     bindCommon(root);
     if (cur.screen === 'add') bindAdd();
-    if (cur.screen === 'browse') bindBrowse();
     if (cur.screen === 'settings') bindSettings();
     if (cur.screen === 'practice') bindPractice();
     if (cur.screen === 'detail') bindDetail(root, cur.params);
@@ -1567,8 +1662,7 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
       '<div class="tiles">' +
       tile('today', ICON.flame, 'Today\u2019s practice', todaySub, todayHot, todayCount, true) +
       tile('verses', ICON.list, 'My verses', mySub, false, vs.length ? String(vs.length) : '') +
-      tile('add', ICON.plus, 'Add a verse', 'From the full Bible \u2014 BSB or WEB', false, '') +
-      tile('browse', ICON.search, 'Browse the Bible', 'Read any chapter, add a tap', false, '') +
+      tile('add', ICON.plus, 'Add a verse', 'Search or read any chapter \u2014 BSB or WEB', false, '') +
       tile('settings', ICON.gear, 'Settings &amp; help', 'Theme, reminders, how it works', false, '') +
       '</div>' +
       '<p class="about">Verse Memorizer \u00B7 BSB &amp; WEB (public domain)</p>' +
@@ -2106,11 +2200,41 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
     return Object.keys(addSel.checked).filter(function (k) { return addSel.checked[k]; }).length;
   }
 
+  // chapter navigation shared by the merged Add screen (absorbs Browse, v2.1)
+  function chapterBounds(sel) {
+    var books = C.allBooks(sel.tr), acc = 0, bi = -1;
+    for (var i = 0; i < books.length; i++) {
+      if (books[i].abbrev === sel.abbrev) { bi = i; break; }
+      acc += books[i].chapters.length;
+    }
+    if (bi < 0) return { prev: false, next: false };
+    var total = 0;
+    books.forEach(function (b) { total += b.chapters.length; });
+    var flat = acc + sel.chapter - 1;
+    return { prev: flat <= 0, next: flat >= total - 1 };
+  }
+  function chapterStep(sel, dir) {
+    var books = C.allBooks(sel.tr), bi = -1;
+    for (var i = 0; i < books.length; i++) if (books[i].abbrev === sel.abbrev) { bi = i; break; }
+    if (bi < 0) return;
+    var ci = sel.chapter - 1 + dir;
+    if (ci < 0) {
+      if (bi === 0) return;
+      bi--; ci = books[bi].chapters.length - 1;
+    } else if (ci >= books[bi].chapters.length) {
+      if (bi === books.length - 1) return;
+      bi++; ci = 0;
+    }
+    sel.abbrev = books[bi].abbrev;
+    sel.chapter = ci + 1;
+  }
+
   SCREENS.add = function () {
     var book = C.getBook(addSel.tr, addSel.abbrev);
     if (!book) { addSel.abbrev = 'john'; addSel.chapter = 1; book = C.getBook(addSel.tr, 'john'); }
     var chapCount = book ? book.chapters.length : 1;
     if (addSel.chapter > chapCount) addSel.chapter = chapCount;
+    var bnds = chapterBounds(addSel);
     var verses = book ? book.chapters[addSel.chapter - 1] : [];
     var rows = '';
     verses.forEach(function (text, idx) {
@@ -2118,16 +2242,19 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
       var vnum = idx + 1;
       var id = C.verseId(addSel.tr, addSel.abbrev, addSel.chapter, vnum);
       var isChecked = !!addSel.checked[id];
+      var saved = !!state.verses[id];
       rows += '<label class="checkrow" data-row="' + vnum + '">' +
-        '<input type="checkbox" data-vcheck="' + vnum + '"' + (isChecked ? ' checked' : '') + '>' +
-        '<span class="vnum">' + vnum + '</span><span>' + esc(text) + '</span></label>';
+        '<input type="checkbox" data-vcheck="' + vnum + '"' + (isChecked ? ' checked' : '') + (saved ? ' disabled' : '') + '>' +
+        '<span class="vnum">' + vnum + '</span><span>' + esc(text) + '</span>' +
+        (saved ? '<span class="badge badge-done" style="margin-left:auto;flex:none;align-self:center">saved</span>' : '') +
+        '</label>';
     });
     var n = checkedCount();
     var confirmLabel = n === 0 ? 'Select verses above' : 'Add ' + n + ' verse' + (n === 1 ? '' : 's') + ' to memorize';
 
     return '<div class="screen">' + topBar('') +
-      '<h1 class="screen-title" id="screen-heading" tabindex="-1">Add a verse</h1>' +
-      '<p class="screen-sub">Search a reference or pick verses from the full Bible.</p>' +
+      '<h1 class="screen-title" id="screen-heading" tabindex="-1">Add verses</h1>' +
+      '<p class="screen-sub">Search a reference, read any chapter, then select the verses to memorize.</p>' +
       '<div class="card">' +
       '<div class="seg" role="group" aria-label="Translation">' +
       '<button data-tr="bsb" aria-pressed="' + (addSel.tr === 'bsb') + '">BSB</button>' +
@@ -2144,6 +2271,10 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
       '<select class="input" id="book-sel">' + bookOptions(addSel.tr, addSel.abbrev) + '</select>' +
       '<label class="flabel" for="chap-sel">Chapter</label>' +
       '<select class="input" id="chap-sel">' + chapterOptions(addSel.tr, addSel.abbrev, addSel.chapter) + '</select>' +
+      '<div style="display:flex;gap:8px;margin-top:10px">' +
+      '<button class="btn btn-sm btn-outline" id="chap-prev"' + (bnds.prev ? ' disabled' : '') + '>' + ICON.back + 'Prev chapter</button>' +
+      '<button class="btn btn-sm btn-outline" id="chap-next" style="margin-left:auto"' + (bnds.next ? ' disabled' : '') + '>Next chapter' + ICON.next + '</button>' +
+      '</div>' +
       '<div style="display:flex;gap:8px;margin-top:14px">' +
       '<button class="btn btn-sm btn-outline" id="sel-all">Select all</button>' +
       '<button class="btn btn-sm btn-ghost" id="sel-clear">Clear</button>' +
@@ -2172,6 +2303,8 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
     on($('#chap-sel', root), 'change', function (e) {
       addSel.chapter = parseInt(e.target.value, 10); addSel.searchErr = null; addSel.searchNote = null; render();
     });
+    on($('#chap-prev', root), 'click', function () { chapterStep(addSel, -1); render(); });
+    on($('#chap-next', root), 'click', function () { chapterStep(addSel, 1); render(); });
     function doSearch() {
       var inp = $('#ref-search', root);
       var q = inp ? inp.value : '';
@@ -2196,9 +2329,7 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
         var first = $('.checkrow input:checked', appRoot);
         if (first && first.closest) {
           var row = first.closest('.checkrow');
-          var reduce = false;
-          try { reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
-          if (row && row.scrollIntoView) row.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+          if (row && row.scrollIntoView) row.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' });
         }
       } catch (err) {
         addSel.searchErr = err.message || 'Couldn\u2019t read that reference.';
@@ -2251,7 +2382,7 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
         Object.keys(addSel.checked).forEach(function (k) { addSel.checked[k] = false; });
         save();
         toast('Added ' + added + ' verse' + (added === 1 ? '' : 's') + ' \u2014 Day 1 ready!' + (dupes ? ' (' + dupes + ' already saved)' : ''));
-        go('home', {});
+        switchTab('home');
       } else if (dupes) {
         addSel.searchNote = dupes + ' selected verse' + (dupes === 1 ? '' : 's') + ' ' + (dupes === 1 ? 'was' : 'were') + ' already saved.';
         render();
@@ -2268,120 +2399,6 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
       btn.disabled = n === 0;
       btn.innerHTML = ICON.plus + ' ' + (n === 0 ? 'Select verses above' : 'Add ' + n + ' verse' + (n === 1 ? '' : 's') + ' to memorize');
     }
-  }
-
-  // ==================================================================
-  // SCREEN: browse the Bible
-  // ==================================================================
-  var browseSel = {
-    tr: (state.settings && (state.settings.lastBrowseTr === 'bsb' || state.settings.lastBrowseTr === 'web')) ? state.settings.lastBrowseTr : 'bsb',
-    abbrev: (state.settings && state.settings.lastBrowseBook) || 'john',
-    chapter: (state.settings && state.settings.lastBrowseChapter) || 1,
-  };
-  if (!C.getBook(browseSel.tr, browseSel.abbrev)) { browseSel.abbrev = 'john'; browseSel.chapter = 1; }
-  function rememberBrowse() {
-    var s = state.settings;
-    if (s.lastBrowseTr !== browseSel.tr || s.lastBrowseBook !== browseSel.abbrev || s.lastBrowseChapter !== browseSel.chapter) {
-      s.lastBrowseTr = browseSel.tr; s.lastBrowseBook = browseSel.abbrev; s.lastBrowseChapter = browseSel.chapter;
-      save();
-    }
-  }
-
-  SCREENS.browse = function () {
-    var book = C.getBook(browseSel.tr, browseSel.abbrev);
-    if (!book) { browseSel.abbrev = 'john'; browseSel.chapter = 1; book = C.getBook(browseSel.tr, 'john'); }
-    var idx = null;
-    (function () {
-      var books = C.allBooks(browseSel.tr), acc = 0;
-      for (var i = 0; i < books.length; i++) {
-        if (books[i].abbrev === browseSel.abbrev) { idx = { bi: i, ci: browseSel.chapter - 1 }; break; }
-        acc += books[i].chapters.length;
-      }
-      if (idx) {
-        idx.flat = acc + idx.ci;
-        var total = books.reduce(function (s, b) { return s + b.chapters.length; }, 0);
-        idx.prevDisabled = idx.flat <= 0;
-        idx.nextDisabled = idx.flat >= total - 1;
-        idx.total = total;
-      }
-    })();
-    var verses = book ? book.chapters[browseSel.chapter - 1] : [];
-    var rows = '';
-    verses.forEach(function (text, i) {
-      if (text === '') return;
-      var vnum = i + 1;
-      var id = C.verseId(browseSel.tr, browseSel.abbrev, browseSel.chapter, vnum);
-      var saved = !!state.verses[id];
-      rows += '<div class="card tight" style="display:flex;gap:12px;align-items:flex-start" id="browse-row-' + vnum + '">' +
-        '<span style="font-weight:800;color:var(--accent);min-width:1.7em">' + vnum + '</span>' +
-        '<span style="flex:1;font-family:var(--font-serif);font-size:1.05rem;line-height:1.6">' + esc(text) + '</span>' +
-        '<button class="iconbtn" data-badd="' + vnum + '" aria-label="Add verse ' + vnum + '" style="' + (saved ? 'opacity:.45' : '') + '">' + (saved ? ICON.check : ICON.plus) + '</button>' +
-        '</div>';
-    });
-
-    return '<div class="screen">' + topBar('') +
-      '<h1 class="screen-title" id="screen-heading" tabindex="-1">Browse the Bible</h1>' +
-      '<p class="screen-sub">Read any chapter. Tap <strong>+</strong> to add a verse to your memorization list.</p>' +
-      '<div class="card">' +
-      '<div class="seg" role="group" aria-label="Translation">' +
-      '<button data-btr="bsb" aria-pressed="' + (browseSel.tr === 'bsb') + '">BSB</button>' +
-      '<button data-btr="web" aria-pressed="' + (browseSel.tr === 'web') + '">WEB</button>' +
-      '</div>' +
-      '<div style="display:flex;gap:8px;margin-top:12px">' +
-      '<select class="input" id="b-book" style="flex:2">' + bookOptions(browseSel.tr, browseSel.abbrev) + '</select>' +
-      '<select class="input" id="b-chap" style="flex:1">' + chapterOptions(browseSel.tr, browseSel.abbrev, browseSel.chapter) + '</select>' +
-      '</div>' +
-      '<div class="btnrow" style="margin-top:10px">' +
-      '<button class="btn btn-sm btn-outline" id="b-prev"' + (idx && idx.prevDisabled ? ' disabled' : '') + '>' + ICON.back + 'Previous chapter</button>' +
-      '<button class="btn btn-sm btn-outline" id="b-next" style="flex:none"' + (idx && idx.nextDisabled ? ' disabled' : '') + '>Next chapter' + ICON.next + '</button>' +
-      '</div>' +
-      '</div>' +
-      '<div class="section-label">' + esc(book ? book.name : '') + ' ' + browseSel.chapter + '</div>' +
-      (rows || '<div class="card empty">Nothing to show here.</div>') +
-      '</div>';
-  };
-
-  function bindBrowse() {
-    var root = appRoot;
-    $$('[data-btr]', root).forEach(function (b) {
-      on(b, 'click', function () { browseSel.tr = b.getAttribute('data-btr'); rememberBrowse(); render(); });
-    });
-    on($('#b-book', root), 'change', function (e) { browseSel.abbrev = e.target.value; browseSel.chapter = 1; rememberBrowse(); render(); });
-    on($('#b-chap', root), 'change', function (e) { browseSel.chapter = parseInt(e.target.value, 10); rememberBrowse(); render(); });
-    function step(dir) {
-      var books = C.allBooks(browseSel.tr);
-      var bi = -1;
-      for (var i = 0; i < books.length; i++) if (books[i].abbrev === browseSel.abbrev) { bi = i; break; }
-      if (bi < 0) return;
-      var ci = browseSel.chapter - 1 + dir;
-      if (ci < 0) {
-        if (bi === 0) return;
-        bi--; ci = books[bi].chapters.length - 1;
-      } else if (ci >= books[bi].chapters.length) {
-        if (bi === books.length - 1) return;
-        bi++; ci = 0;
-      }
-      browseSel.abbrev = books[bi].abbrev;
-      browseSel.chapter = ci + 1;
-      rememberBrowse();
-      render();
-    }
-    on($('#b-prev', root), 'click', function () { step(-1); });
-    on($('#b-next', root), 'click', function () { step(1); });
-    $$('[data-badd]', root).forEach(function (b) {
-      on(b, 'click', function () {
-        var vnum = parseInt(b.getAttribute('data-badd'), 10);
-        var id = C.verseId(browseSel.tr, browseSel.abbrev, browseSel.chapter, vnum);
-        if (state.verses[id]) {
-          toast('Already in your verses');
-          return;
-        }
-        state.verses[id] = C.newVerseRecord(browseSel.tr, browseSel.abbrev, browseSel.chapter, vnum, today());
-        save();
-        toast('Added ' + C.refLabel(browseSel.tr, browseSel.abbrev, browseSel.chapter, vnum) + ' \u2014 Day 1 ready!');
-        render();
-      });
-    });
   }
 
   // ==================================================================
@@ -2510,7 +2527,7 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
         });
         save();
         toast('All progress reset \u2014 every verse is back to Day 1.');
-        go('home', {});
+        switchTab('home');
       });
     });
   }
@@ -2541,7 +2558,12 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
   function bindCommon(root) {
     bindTopBar(root);
     $$('[data-go]', root).forEach(function (b) {
-      on(b, 'click', function () { go(b.getAttribute('data-go'), {}); });
+      on(b, 'click', function () {
+        var target = b.getAttribute('data-go');
+        // destinations that are tabs switch tabs (slide + stack reset);
+        // everything else (settings, help) pushes normally
+        if (tabIndexOf(target) >= 0) switchTab(target); else go(target, {});
+      });
     });
     $$('.ventry', root).forEach(function (b) {
       on(b, 'click', function () {
@@ -2791,6 +2813,7 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
   // ==================================================================
   function boot() {
     applyTheme();
+    bindTabSwipe();
     checkReminder();
     setInterval(checkReminder, 30000);
     try {
@@ -2810,7 +2833,7 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
       render();
       // welcome buttons
       var ws = $('#w-start');
-      if (ws) on(ws, 'click', function () { state.settings.firstRun = false; save(); go('home', {}); });
+      if (ws) on(ws, 'click', function () { state.settings.firstRun = false; save(); switchTab('home'); });
       var wh = $('#w-help');
       if (wh) on(wh, 'click', function () { go('help', {}); });
     } else {

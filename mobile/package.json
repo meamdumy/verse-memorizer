@@ -1,6 +1,6 @@
 {
   "name": "verse-memorizer-mobile",
-  "version": "1.0.0",
+  "version": "2.1.0",
   "private": true,
   "description": "Verse Memorizer — mobile build (single offline HTML file, thumb-first UI)",
   "scripts": {

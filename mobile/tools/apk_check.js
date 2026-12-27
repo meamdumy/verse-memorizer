@@ -89,15 +89,24 @@ async function main() {
   };
   await new Promise(r => ws.addEventListener('open', r));
   await send('Runtime.enable', {});
+  await send('Page.enable', {});
   await sleep(1500);
 
   let shotN = 0;
-  async function shot(name) {
+  async function shot(name, viaCdp) {
     shotN++;
-    const buf = adbBin('exec-out', 'screencap', '-p');
+    let buf = null;
+    if (viaCdp) {
+      // Page.captureScreenshot rasters the WebView's current DOM directly —
+      // the emulator's SurfaceFlinger can lag a frame behind after a slide.
+      const r = await send('Page.captureScreenshot', { format: 'png' });
+      if (r.result && r.result.data) buf = Buffer.from(r.result.data, 'base64');
+    } else {
+      buf = adbBin('exec-out', 'screencap', '-p');
+    }
     if (buf && buf.length > 100) {
       fs.writeFileSync(path.join(OUT, String(shotN).padStart(2, '0') + '-' + name + '.png'), buf);
-      console.log('  shot ' + shotN + ' ' + name);
+      console.log('  shot ' + shotN + ' ' + name + (viaCdp ? ' (cdp)' : ''));
     } else { console.log('  (screencap failed: ' + name + ')'); }
   }
 
@@ -110,9 +119,18 @@ async function main() {
 
   console.log('\n== home + bottom bar ==');
   await ev('document.querySelector("#w-start").click()');
-  await sleep(500);
+  await sleep(600);
+  // wait for the tab slide to fully settle (the leaving overlay is removed on
+  // animationend or by the 480ms fallback) — frame production on a software-
+  // rendered emulator can lag wall-clock, so poll the DOM instead of sleeping
+  for (let i = 0; i < 20; i++) {
+    if (await ev('!document.querySelector(".screen.leaving")')) break;
+    await sleep(300);
+  }
+  await sleep(400);
   ok(await ev('document.querySelectorAll("#bottombar .bbtn").length === 4'), 'bottom tab bar rendered');
-  await shot('home');
+  ok(await ev('document.querySelector("#bottombar .bbtn").getAttribute("data-tab") === "home" && document.querySelector(\'#bottombar [data-tab="home"]\').classList.contains("on")'), 'Home tab leftmost and active');
+  await shot('home', true);
 
   console.log('\n== settings: stacked rows on a phone ==');
   await ev('document.querySelector("#nav-settings").click()');
@@ -144,7 +162,23 @@ async function main() {
 
   console.log('\n== add + practice in APK ==');
   await ev('document.querySelector("#bottombar [data-tab=\'add\']").click()');
-  await sleep(400);
+  await sleep(450);
+  ok(await ev('!!document.querySelector("#ref-search")'), 'merged Add screen in APK');
+  // horizontal swipe (rightward) must move to the previous tab on device
+  await ev(`(function(){
+    var app = document.getElementById("app");
+    function mk(type, x, y) {
+      var t = new Touch({ identifier: 1, target: app, clientX: x, clientY: y });
+      return new TouchEvent(type, { touches: type === "touchend" ? [] : [t], changedTouches: [t], bubbles: true, cancelable: true });
+    }
+    app.dispatchEvent(mk("touchstart", 110, 430));
+    app.dispatchEvent(mk("touchmove", 220, 431));
+    app.dispatchEvent(mk("touchend", 330, 433));
+  })()`);
+  await sleep(500);
+  ok(await ev('document.querySelector("#bottombar [data-tab=\'verses\']").classList.contains("on")'), 'horizontal swipe switches tabs on device');
+  await ev('document.querySelector("#bottombar [data-tab=\'add\']").click()');
+  await sleep(450);
   await ev('document.querySelector("#ref-search").value = "John 3:16"; document.querySelector("#ref-go").click()');
   await sleep(600);
   await ev('document.querySelector("#add-confirm").click()');

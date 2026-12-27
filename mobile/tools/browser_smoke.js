@@ -106,6 +106,7 @@ async function main() {
   await ev('document.querySelector("#w-start").click()');
   await sleep(400);
   ok(await ev('!!document.querySelector(".tiles")'), 'home tiles rendered');
+  ok(await ev('!document.getElementById("nav-back")'), 'home is a tab root (no back button after welcome)');
   ok(await ev('document.body.textContent.indexOf("No verses yet") >= 0'), 'empty-state copy on home');
 
   console.log('\n== add a verse via reference search ==');
@@ -127,12 +128,29 @@ async function main() {
   console.log('\n== mobile chrome: bottom tab bar ==');
   ok(await ev('!!document.getElementById("bottombar")'), 'bottom tab bar exists on home');
   ok(await ev('document.querySelectorAll("#bottombar .bbtn").length === 4'), 'four bottom tabs');
-  ok(await ev('document.querySelector(\'#bottombar [data-tab="today"]\').classList.contains("on")'), 'Today tab active on home');
-  await ev('document.querySelector(\'#bottombar [data-tab="browse"]\').click()');
-  await sleep(400);
-  ok(await ev('document.body.textContent.indexOf("Browse the Bible") >= 0'), 'bottom tab navigates to Browse');
-  ok(await ev('document.querySelector(\'#bottombar [data-tab="browse"]\').classList.contains("on")'), 'Browse tab marked active');
+  ok(await ev('document.querySelector("#bottombar .bbtn").getAttribute("data-tab") === "home"'), 'Home tab is leftmost');
+  ok(await ev('document.querySelector(\'#bottombar [data-tab="home"]\').classList.contains("on")'), 'Home tab active on home');
+  ok(await ev('!document.querySelector(\'#bottombar [data-tab="browse"]\')'), 'Browse tab gone (merged into Add)');
+  await ev('document.querySelector(\'#bottombar [data-tab="add"]\').click()');
+  await sleep(450);
+  ok(await ev('document.body.textContent.indexOf("Add verses") >= 0'), 'bottom tab navigates to merged Add screen');
+  ok(await ev('document.querySelector(\'#bottombar [data-tab="add"]\').classList.contains("on")'), 'Add tab marked active');
+  ok(await ev('!!document.querySelector("#chap-prev") && !!document.querySelector("#chap-next")'), 'merged screen keeps chapter prev/next (browse features)');
   ok(await ev('!document.getElementById("nav-back")'), 'tab switch resets nav stack (root screen, no back button)');
+  // horizontal swipe (rightward) moves to the previous tab: Add -> Verses
+  await ev(`(function(){
+    var app = document.getElementById("app");
+    function mk(type, x, y) {
+      var t = new Touch({ identifier: 1, target: app, clientX: x, clientY: y });
+      return new TouchEvent(type, { touches: type === "touchend" ? [] : [t], changedTouches: [t], bubbles: true, cancelable: true });
+    }
+    app.dispatchEvent(mk("touchstart", 110, 430));
+    app.dispatchEvent(mk("touchmove", 210, 432));
+    app.dispatchEvent(mk("touchend", 330, 434));
+  })()`);
+  await sleep(450);
+  ok(await ev('document.querySelector(\'#bottombar [data-tab="verses"]\').classList.contains("on")'), 'swipe right switches to previous tab (Verses)');
+  ok(await ev('document.body.textContent.indexOf("My verses") >= 0'), 'landed on My verses after swipe');
   await ev('document.querySelector(\'#bottombar [data-tab="today"]\').click()');
   await sleep(400);
   ok(await ev('!!document.querySelector(".ventry")'), 'Today tab lists the due verse');

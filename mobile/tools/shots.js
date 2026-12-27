@@ -117,12 +117,12 @@ async function main() {
   await ev('document.querySelector("#ref-search").value="Psalm 119:33-40"; document.querySelector("#ref-go").click()');
   await sleep(400);
   await shot('add-light');
-  // 7. browse (light)
-  await ev('history.back()');
-  await sleep(300);
-  await ev('document.querySelector(\'[data-go="browse"]\').click()');
-  await sleep(400);
-  await shot('browse-light');
+  // 7. merged Add reached via the bottom tab bar (Home leftmost)
+  await ev('document.querySelector(\'#bottombar [data-tab="home"]\').click()');
+  await sleep(450);
+  await ev('document.querySelector(\'#bottombar [data-tab="add"]\').click()');
+  await sleep(450);
+  await shot('add-tab-light');
   // 8. settings dark + practice dark
   await ev('document.querySelector("#nav-settings").click()');
   await sleep(300);
