@@ -145,6 +145,9 @@ async function main() {
   ok(/translateX\(-[\d.]+px\)/.test(midTransform), 'live screen follows the finger mid-drag (' + midTransform + ')');
   const glideMid = await ev('(function(){var g=document.querySelector(".tabglide");return g?g.style.transform:"";})()');
   ok(/translateX/.test(glideMid) && glideMid !== glideRest, 'tab highlight tracks the finger mid-drag');
+  const hlMid = await ev('(function(){function v(s){var b=document.querySelector(\'#bottombar [data-tab="\'+s+\'"]\');var r=parseFloat(getComputedStyle(b).getPropertyValue("--hl"));return isNaN(r)?-1:r;}return [v("home"),v("today")];})()');
+  ok(hlMid[0] > 1 && hlMid[0] < 99 && hlMid[1] > 1 && hlMid[1] < 99,
+    'tab highlight crossfades with the finger mid-drag (' + hlMid + '%)');
   // complete the gesture → neighbour tab
   await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 150, y: 404 }] });
   await sleep(50);
@@ -153,6 +156,9 @@ async function main() {
   ok(await activeTab() === 'today', 'drag completion switches to the neighbour tab');
   ok(await ev('(function(){var g=document.querySelector(".tabglide");var b=document.querySelector(\'#bottombar [data-tab="today"]\');if(!g||!b)return false;var m=/translateX\\((-?[\\d.]+)px\\)/.exec(g.style.transform);return !!m&&Math.abs(parseFloat(m[1])-b.offsetLeft)<2;})()'),
     'highlight pill lands on the committed tab');
+  await sleep(400);
+  ok(await ev('(function(){function v(s){return parseFloat(getComputedStyle(document.querySelector(\'#bottombar [data-tab="\'+s+\'"]\')).getPropertyValue("--hl"));}return v("today") === 100 && v("home") === 0;})()'),
+    'highlight settles fully on the committed tab');
   await shot('pager-today', true);
 
   console.log('\n== settings: stacked rows on a phone ==');

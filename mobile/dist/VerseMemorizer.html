@@ -537,8 +537,13 @@ html[data-theme="dark"] .modal-backdrop{ background: rgba(5,6,10,.6); }
 }
 html[data-theme="dark"] #bottombar, html[data-theme="amoled"] #bottombar{ box-shadow: 0 -8px 28px rgba(0,0,0,.45); }
 /* sliding tab highlight: a pill that glides between tabs (tracks the finger
-   during a pager drag, animates on every tab change). The .bbtn.on class
-   only carries color/aria now — the pill IS the highlight. */
+   during a pager drag, animates on every tab change). The per-tab highlight
+   itself is a registered custom property --hl (0%..100%): the label/icon
+   color mixes between idle ink and accent at that intensity, and JS drives
+   it on the pill's timeline — raw finger progress during drags, the pill's
+   .3s transition on taps/commits/springs — so the highlight IS part of the
+   transfer instead of a snap that trails it. .bbtn.on carries a11y state. */
+@property --hl{ syntax: '<percentage>'; inherits: false; initial-value: 0%; }
 .tabglide{
   position:absolute; left:0; top:6px; bottom:calc(6px + env(safe-area-inset-bottom, 0px));
   width:0; border-radius:13px; background: var(--accent-soft);
@@ -551,12 +556,21 @@ html[data-theme="dark"] #bottombar, html[data-theme="amoled"] #bottombar{ box-sh
   appearance:none; border:0; background:none; cursor:pointer; font:inherit;
   flex:1 1 0; min-height:50px; border-radius:13px; position:relative; z-index:1;
   display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
-  color: var(--ink-3); font-size:.68rem; font-weight:700; letter-spacing:.02em;
+  color: var(--ink-3);
+  color: color-mix(in srgb, var(--accent) var(--hl), var(--ink-3));
+  font-size:.68rem; font-weight:700; letter-spacing:.02em;
   -webkit-tap-highlight-color: transparent;
-  transition: background .15s, color .15s, transform .12s var(--ease);
+  transition: --hl .3s var(--ease), background .15s, transform .12s var(--ease);
 }
 .bbtn svg{ width:22px; height:22px; }
-.bbtn.on{ color: var(--accent); background:transparent; }
+.bbtn.on{ background:transparent; }
+/* while the finger drives the pager (or a placement must be instant), the
+   highlight follows raw values — no transition — same rule the pill uses. */
+#bottombar.dragging .bbtn, #bottombar.nohlanim .bbtn{ transition: transform .12s var(--ease); }
+@media (prefers-reduced-motion: reduce){ .bbtn{ transition: transform .12s var(--ease); } }
+@supports not (color: color-mix(in srgb, red 50%, blue)){
+  .bbtn.on{ color: var(--accent); }
+}
 .bbtn:active{ transform: scale(.94); }
 @media (max-width: 640px){
   /* dialogs become bottom sheets — thumb-friendly, one-handed */
@@ -1523,10 +1537,11 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
       if (on2) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
     // The highlight pill slides to the active tab in concordance with every
-    // transfer; the first placement is instant so it doesn't fly in on boot.
+    // transfer, and the per-tab highlight crossfades on the same timeline;
+    // the first placement is instant so it doesn't fly in on boot.
     if (hide || !active) return;
-    if (!lastGlideScreen) placeGlide(active, false);
-    else if (active !== lastGlideScreen) placeGlide(active, true);
+    if (!lastGlideScreen) { placeGlide(active, false); syncHL(false); }
+    else if (active !== lastGlideScreen) { placeGlide(active, true); syncHL(true); }
   }
 
   // ------------------------------------------ sliding tab-highlight pill
@@ -1558,6 +1573,26 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
   window.addEventListener('resize', function () {
     if (lastGlideScreen && bottomBar && bottomBar.style.display !== 'none') placeGlide(lastGlideScreen, false);
   });
+
+  // ------------------------------------- reactive per-tab highlight (--hl)
+  // The highlight intensity is a per-button custom property the CSS mixes
+  // into the label/icon color. Setting it while the bar carries .dragging
+  // (finger-driven) or .nohlanim (instant placement) applies raw values;
+  // otherwise the registered-property transition animates it on the pill's
+  // .3s timeline, so highlight and pill move as one gesture.
+  function setHL(screen, v) {
+    if (!bottomBar || !screen) return;
+    var b = bottomBar.querySelector('[data-tab="' + screen + '"]');
+    if (b) b.style.setProperty('--hl', (Math.max(0, Math.min(1, v)) * 100).toFixed(1) + '%');
+  }
+  function syncHL(animate) {
+    if (!bottomBar) return;
+    if (!animate) bottomBar.classList.add('nohlanim');
+    $$('.bbtn', bottomBar).forEach(function (b) {
+      setHL(b.getAttribute('data-tab'), b.classList.contains('on') ? 1 : 0);
+    });
+    if (!animate) { void bottomBar.offsetWidth; bottomBar.classList.remove('nohlanim'); }
+  }
 
   // ------------------------------------------------------------- swipe nav
   // DYNAMIC pager swipe: once the gesture locks horizontally, both screens
@@ -1624,6 +1659,9 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
           g.toRect = glideRect(g.nb.screen);
           var gl = glideEl();
           if (gl) gl.classList.add('dragging');
+          // the bar-level class kills the --hl transition for the duration
+          // of the finger-driven drag (highlight tracks raw progress)
+          if (bottomBar) bottomBar.classList.add('dragging');
         }
         e.preventDefault();
       }
@@ -1637,6 +1675,8 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
       if (g.fromRect && g.toRect) {
         var p = Math.abs(dxR) / g.W; if (p > 1) p = 1;
         glideDragTo(g.fromRect, g.toRect, p);
+        // highlight crossfades with the pill on the same progress value
+        setHL(g.fromScreen, 1 - p); setHL(g.nb.screen, p);
       }
       var now = Date.now();
       g.samples.push({ t: now, x: t.clientX });
@@ -1669,6 +1709,7 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
   function finishPager(p, commit) {
     var gl = glideEl();
     if (gl) gl.classList.remove('dragging');
+    if (bottomBar) bottomBar.classList.remove('dragging');
     function settle() {
       appRoot.classList.remove('pager-drag');
       if (commit && p.nb) {
@@ -1695,6 +1736,8 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
           if (p.prevEl.parentNode) p.prevEl.parentNode.removeChild(p.prevEl);
         }
         if (gl && p.fromScreen) placeGlide(p.fromScreen, true); // pill springs back
+        // highlight springs back with it (retargets from its current value)
+        syncHL(true);
       }
     }
     if (reducedMotion()) { settle(); return; }

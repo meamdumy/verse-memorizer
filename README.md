@@ -47,12 +47,13 @@ app's theme color is mirrored onto the native status bar. Signed with `android/v
 ## Quality gates
 
 - Desktop: 328 unit + 56 browser + 7 PWA-http checks — green.
-- Mobile: 328 unit + 88 browser (390×844 touch emulation, incl. a hit-tested
+- Mobile: 328 unit + 92 browser (390×844 touch emulation, incl. a hit-tested
   swipe matrix: every tab swipes back and forth at neutral and form-control
-  heights, plus dynamic pager mid-drag, sliding tab-highlight pill, back
-  routing, and AMOLED assertions) + 7 PWA-http — green.
-- APK: 34 on-device checks (first-run flow, dynamic pager swipe with
-  finger-following screens and highlight, sliding tab pill, back routing
+  heights, plus dynamic pager mid-drag, sliding tab-highlight pill, reactive
+  highlight crossfade, back routing, and AMOLED assertions) + 7 PWA-http — green.
+- APK: 36 on-device checks (first-run flow, dynamic pager swipe with
+  finger-following screens and highlight, reactive highlight crossfade,
+  sliding tab pill, back routing
   sub-screen→Home and Settings→previous-page, stacked settings rows, no
   horizontal overflow, per-tab swipe matrix through the real WebView input
   pipeline, theme/status-bar sync incl. AMOLED true black, localStorage
@@ -72,4 +73,9 @@ v2.2.0 (mobile): dynamic pager swipe — screens and the tab-highlight pill foll
 finger in real time and the pager completes or springs back on release; the highlight
 pill slides reactively to every tab transfer; the Android back gesture returns to Home
 (Settings instead pops back to the page it was opened from); and a true-black AMOLED
-theme option is mirrored onto the native status bar.
+theme option is mirrored onto the native status bar. v2.2.1 (mobile): the tab
+transition highlight is fully reactive — per-tab highlight intensity is a
+registered CSS custom property mixed into the label/icon color, driven on the
+pill's timeline: raw finger progress during pager drags and the pill's .3s
+transition on taps, commits, and spring-backs, so highlight and pill move as
+one gesture (with a color-mix-less fallback and reduced-motion instant cuts).

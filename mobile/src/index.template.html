@@ -537,8 +537,13 @@ html[data-theme="dark"] .modal-backdrop{ background: rgba(5,6,10,.6); }
 }
 html[data-theme="dark"] #bottombar, html[data-theme="amoled"] #bottombar{ box-shadow: 0 -8px 28px rgba(0,0,0,.45); }
 /* sliding tab highlight: a pill that glides between tabs (tracks the finger
-   during a pager drag, animates on every tab change). The .bbtn.on class
-   only carries color/aria now — the pill IS the highlight. */
+   during a pager drag, animates on every tab change). The per-tab highlight
+   itself is a registered custom property --hl (0%..100%): the label/icon
+   color mixes between idle ink and accent at that intensity, and JS drives
+   it on the pill's timeline — raw finger progress during drags, the pill's
+   .3s transition on taps/commits/springs — so the highlight IS part of the
+   transfer instead of a snap that trails it. .bbtn.on carries a11y state. */
+@property --hl{ syntax: '<percentage>'; inherits: false; initial-value: 0%; }
 .tabglide{
   position:absolute; left:0; top:6px; bottom:calc(6px + env(safe-area-inset-bottom, 0px));
   width:0; border-radius:13px; background: var(--accent-soft);
@@ -551,12 +556,21 @@ html[data-theme="dark"] #bottombar, html[data-theme="amoled"] #bottombar{ box-sh
   appearance:none; border:0; background:none; cursor:pointer; font:inherit;
   flex:1 1 0; min-height:50px; border-radius:13px; position:relative; z-index:1;
   display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
-  color: var(--ink-3); font-size:.68rem; font-weight:700; letter-spacing:.02em;
+  color: var(--ink-3);
+  color: color-mix(in srgb, var(--accent) var(--hl), var(--ink-3));
+  font-size:.68rem; font-weight:700; letter-spacing:.02em;
   -webkit-tap-highlight-color: transparent;
-  transition: background .15s, color .15s, transform .12s var(--ease);
+  transition: --hl .3s var(--ease), background .15s, transform .12s var(--ease);
 }
 .bbtn svg{ width:22px; height:22px; }
-.bbtn.on{ color: var(--accent); background:transparent; }
+.bbtn.on{ background:transparent; }
+/* while the finger drives the pager (or a placement must be instant), the
+   highlight follows raw values — no transition — same rule the pill uses. */
+#bottombar.dragging .bbtn, #bottombar.nohlanim .bbtn{ transition: transform .12s var(--ease); }
+@media (prefers-reduced-motion: reduce){ .bbtn{ transition: transform .12s var(--ease); } }
+@supports not (color: color-mix(in srgb, red 50%, blue)){
+  .bbtn.on{ color: var(--accent); }
+}
 .bbtn:active{ transform: scale(.94); }
 @media (max-width: 640px){
   /* dialogs become bottom sheets — thumb-friendly, one-handed */

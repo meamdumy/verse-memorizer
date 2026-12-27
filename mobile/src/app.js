@@ -261,10 +261,11 @@
       if (on2) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
     // The highlight pill slides to the active tab in concordance with every
-    // transfer; the first placement is instant so it doesn't fly in on boot.
+    // transfer, and the per-tab highlight crossfades on the same timeline;
+    // the first placement is instant so it doesn't fly in on boot.
     if (hide || !active) return;
-    if (!lastGlideScreen) placeGlide(active, false);
-    else if (active !== lastGlideScreen) placeGlide(active, true);
+    if (!lastGlideScreen) { placeGlide(active, false); syncHL(false); }
+    else if (active !== lastGlideScreen) { placeGlide(active, true); syncHL(true); }
   }
 
   // ------------------------------------------ sliding tab-highlight pill
@@ -296,6 +297,26 @@
   window.addEventListener('resize', function () {
     if (lastGlideScreen && bottomBar && bottomBar.style.display !== 'none') placeGlide(lastGlideScreen, false);
   });
+
+  // ------------------------------------- reactive per-tab highlight (--hl)
+  // The highlight intensity is a per-button custom property the CSS mixes
+  // into the label/icon color. Setting it while the bar carries .dragging
+  // (finger-driven) or .nohlanim (instant placement) applies raw values;
+  // otherwise the registered-property transition animates it on the pill's
+  // .3s timeline, so highlight and pill move as one gesture.
+  function setHL(screen, v) {
+    if (!bottomBar || !screen) return;
+    var b = bottomBar.querySelector('[data-tab="' + screen + '"]');
+    if (b) b.style.setProperty('--hl', (Math.max(0, Math.min(1, v)) * 100).toFixed(1) + '%');
+  }
+  function syncHL(animate) {
+    if (!bottomBar) return;
+    if (!animate) bottomBar.classList.add('nohlanim');
+    $$('.bbtn', bottomBar).forEach(function (b) {
+      setHL(b.getAttribute('data-tab'), b.classList.contains('on') ? 1 : 0);
+    });
+    if (!animate) { void bottomBar.offsetWidth; bottomBar.classList.remove('nohlanim'); }
+  }
 
   // ------------------------------------------------------------- swipe nav
   // DYNAMIC pager swipe: once the gesture locks horizontally, both screens
@@ -362,6 +383,9 @@
           g.toRect = glideRect(g.nb.screen);
           var gl = glideEl();
           if (gl) gl.classList.add('dragging');
+          // the bar-level class kills the --hl transition for the duration
+          // of the finger-driven drag (highlight tracks raw progress)
+          if (bottomBar) bottomBar.classList.add('dragging');
         }
         e.preventDefault();
       }
@@ -375,6 +399,8 @@
       if (g.fromRect && g.toRect) {
         var p = Math.abs(dxR) / g.W; if (p > 1) p = 1;
         glideDragTo(g.fromRect, g.toRect, p);
+        // highlight crossfades with the pill on the same progress value
+        setHL(g.fromScreen, 1 - p); setHL(g.nb.screen, p);
       }
       var now = Date.now();
       g.samples.push({ t: now, x: t.clientX });
@@ -407,6 +433,7 @@
   function finishPager(p, commit) {
     var gl = glideEl();
     if (gl) gl.classList.remove('dragging');
+    if (bottomBar) bottomBar.classList.remove('dragging');
     function settle() {
       appRoot.classList.remove('pager-drag');
       if (commit && p.nb) {
@@ -433,6 +460,8 @@
           if (p.prevEl.parentNode) p.prevEl.parentNode.removeChild(p.prevEl);
         }
         if (gl && p.fromScreen) placeGlide(p.fromScreen, true); // pill springs back
+        // highlight springs back with it (retargets from its current value)
+        syncHL(true);
       }
     }
     if (reducedMotion()) { settle(); return; }
