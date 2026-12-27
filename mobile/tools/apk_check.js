@@ -134,7 +134,7 @@ async function main() {
   ok(await ev('document.querySelector("#bottombar .bbtn").getAttribute("data-tab") === "home" && document.querySelector(\'#bottombar [data-tab="home"]\').classList.contains("on")'), 'Home tab leftmost and active');
   await shot('home', true);
 
-  console.log('\n== v2.2.0 dynamic pager swipe (screens + highlight follow the finger) ==');
+  console.log('\n== dynamic pager swipe (screens follow the finger, highlight reacts at commit) ==');
   const glideRest = await ev('(function(){var g=document.querySelector(".tabglide");return g?g.style.transform:"";})()');
   await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 300, y: 400 }] });
   await sleep(60);
@@ -144,15 +144,20 @@ async function main() {
   const midTransform = await ev('(function(){var s=document.querySelector("#app .screen");return s?s.style.transform:"";})()');
   ok(/translateX\(-[\d.]+px\)/.test(midTransform), 'live screen follows the finger mid-drag (' + midTransform + ')');
   const glideMid = await ev('(function(){var g=document.querySelector(".tabglide");return g?g.style.transform:"";})()');
-  ok(/translateX/.test(glideMid) && glideMid !== glideRest, 'tab highlight tracks the finger mid-drag');
+  ok(/translateX/.test(glideMid) && glideMid === glideRest, 'pill stays reactive on the source tab mid-drag (does not chase the finger)');
   const hlMid = await ev('(function(){function v(s){var b=document.querySelector(\'#bottombar [data-tab="\'+s+\'"]\');var r=parseFloat(getComputedStyle(b).getPropertyValue("--hl"));return isNaN(r)?-1:r;}return [v("home"),v("today")];})()');
-  ok(hlMid[0] > 1 && hlMid[0] < 99 && hlMid[1] > 1 && hlMid[1] < 99,
-    'tab highlight crossfades with the finger mid-drag (' + hlMid + '%)');
+  ok(hlMid[0] === 100 && hlMid[1] === 0,
+    'per-tab highlight stays on the source tab mid-drag (' + hlMid + '%)');
   // complete the gesture → neighbour tab
   await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 150, y: 404 }] });
   await sleep(50);
   await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await sleep(750);
+  await sleep(120);
+  // REACTIVE: the highlight snapped the moment the commit was decided —
+  // while the screens are still inside their 280ms settle animation.
+  ok(await ev('(function(){var g=document.querySelector(".tabglide");var b=document.querySelector(\'#bottombar [data-tab="today"]\');if(!g||!b)return false;var m=/translateX\\((-?[\\d.]+)px\\)/.exec(g.style.transform);return !!m&&Math.abs(parseFloat(m[1])-b.offsetLeft)<2;})()'),
+    'highlight reacts at release, before the screens finish settling');
+  await sleep(630);
   ok(await activeTab() === 'today', 'drag completion switches to the neighbour tab');
   ok(await ev('(function(){var g=document.querySelector(".tabglide");var b=document.querySelector(\'#bottombar [data-tab="today"]\');if(!g||!b)return false;var m=/translateX\\((-?[\\d.]+)px\\)/.exec(g.style.transform);return !!m&&Math.abs(parseFloat(m[1])-b.offsetLeft)<2;})()'),
     'highlight pill lands on the committed tab');

@@ -127,17 +127,18 @@ async function main() {
 
   console.log('\n== mobile chrome: bottom tab bar ==');
   ok(await ev('!!document.getElementById("bottombar")'), 'bottom tab bar exists on home');
-  ok(await ev('!!document.querySelector(".tabglide")'), 'sliding tab-highlight pill present');
+  ok(await ev('!!document.querySelector(".tabglide")'), 'reactive tab-highlight pill present');
   ok(await ev('document.querySelectorAll("#bottombar .bbtn").length === 4'), 'four bottom tabs');
   ok(await ev('document.querySelector("#bottombar .bbtn").getAttribute("data-tab") === "home"'), 'Home tab is leftmost');
   ok(await ev('document.querySelector(\'#bottombar [data-tab="home"]\').classList.contains("on")'), 'Home tab active on home');
   ok(await ev('!document.querySelector(\'#bottombar [data-tab="browse"]\')'), 'Browse tab gone (merged into Add)');
   await ev('document.querySelector(\'#bottombar [data-tab="add"]\').click()');
   await sleep(100);
-  // mid-transfer sample: the highlight must be part-way through its
-  // crossfade (computed style of the registered --hl property), not snapped
-  ok(await ev('(function(){var r=parseFloat(getComputedStyle(document.querySelector(\'#bottombar [data-tab="add"]\')).getPropertyValue("--hl"));return r > 2 && r < 99;})()'),
-    'tab highlight crossfades with the tap transfer (mid-transition sample)');
+  // REACTIVE check: 100ms after the tap — while the screen is still
+  // mid-slide — the highlight must ALREADY be fully on the destination
+  // (raw values, no crossfade, nothing trailing the transfer).
+  ok(await ev('(function(){function v(s){return parseFloat(getComputedStyle(document.querySelector(\'#bottombar [data-tab="\'+s+\'"]\')).getPropertyValue("--hl"));}return v("add") === 100 && v("home") === 0;})()'),
+    'tab highlight reacts instantly on tap (settled 100ms in, screen still sliding)');
   await sleep(350);
   ok(await ev('(function(){function v(s){return parseFloat(getComputedStyle(document.querySelector(\'#bottombar [data-tab="\'+s+\'"]\')).getPropertyValue("--hl"));}return v("add") === 100 && v("home") === 0;})()'),
     'highlight settles fully on the tapped tab');
@@ -149,7 +150,7 @@ async function main() {
     if (!g || !b) return false;
     var m = /translateX\\((-?[\\d.]+)px\\)/.exec(g.style.transform);
     return !!m && Math.abs(parseFloat(m[1]) - b.offsetLeft) < 2;
-  })()`), 'highlight pill slides to the tapped tab');
+  })()`), 'highlight pill reacts onto the tapped tab');
   ok(await ev('!!document.querySelector("#chap-prev") && !!document.querySelector("#chap-next")'), 'merged screen keeps chapter prev/next (browse features)');
   ok(await ev('!document.getElementById("nav-back")'), 'tab switch resets nav stack (root screen, no back button)');
   // Hit-tested swipes via Input.dispatchTouchEvent — the FULL browser input
@@ -197,9 +198,10 @@ async function main() {
   await sleep(700);
   ok(await activeTab() === 'home', 'right swipe from Home (leftmost tab) stays on Home');
 
-  console.log('\n== dynamic pager: screens + highlight follow the finger ==');
+  console.log('\n== dynamic pager: screens follow the finger, highlight reacts at commit ==');
   // A held mid-gesture must show the pager in a live dragged state — the
-  // animation is dynamic (finger-tracking), not a post-release toggle.
+  // SCREENS are dynamic (finger-tracking). The highlight is reactive: it
+  // stays on the source tab during the drag and snaps at the commit.
   const glideRest = await ev('(function(){var g=document.querySelector(".tabglide");return g?g.style.transform:"";})()');
   await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 300, y: 400 }] });
   await sleep(60);
@@ -209,15 +211,20 @@ async function main() {
   const midTransform = await ev('(function(){var s=document.querySelector("#app .screen");return s?s.style.transform:"";})()');
   ok(/translateX\(-[\d.]+px\)/.test(midTransform), 'live screen follows the finger mid-drag (' + midTransform + ')');
   const glideMid = await ev('(function(){var g=document.querySelector(".tabglide");return g?g.style.transform:"";})()');
-  ok(/translateX/.test(glideMid) && glideMid !== glideRest, 'tab highlight tracks the finger mid-drag');
+  ok(/translateX/.test(glideMid) && glideMid === glideRest, 'pill stays reactive on the source tab mid-drag (does not chase the finger)');
   const hlMid = await ev('(function(){function v(s){var b=document.querySelector(\'#bottombar [data-tab="\'+s+\'"]\');var r=parseFloat(getComputedStyle(b).getPropertyValue("--hl"));return isNaN(r)?-1:r;}return [v("home"),v("today")];})()');
-  ok(hlMid[0] > 1 && hlMid[0] < 99 && hlMid[1] > 1 && hlMid[1] < 99,
-    'tab highlight crossfades with the finger mid-drag (' + hlMid + '%)');
+  ok(hlMid[0] === 100 && hlMid[1] === 0,
+    'per-tab highlight stays on the source tab mid-drag (' + hlMid + '%)');
   // complete the gesture → neighbour tab
   await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 150, y: 404 }] });
   await sleep(50);
   await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await sleep(750);
+  await sleep(120);
+  // REACTIVE: the highlight snapped the moment the commit was decided —
+  // while the screens are still inside their 280ms settle animation.
+  ok(await ev('(function(){var g=document.querySelector(".tabglide");var b=document.querySelector(\'#bottombar [data-tab="today"]\');if(!g||!b)return false;var m=/translateX\\((-?[\\d.]+)px\\)/.exec(g.style.transform);return !!m&&Math.abs(parseFloat(m[1])-b.offsetLeft)<2;})()'),
+    'highlight reacts at release, before the screens finish settling');
+  await sleep(630);
   ok(await activeTab() === 'today', 'drag completion switches to the neighbour tab');
   ok(await ev('!document.getElementById("app").classList.contains("pager-drag")'), 'pager state cleared after settle');
   ok(await ev('(function(){var g=document.querySelector(".tabglide");var b=document.querySelector(\'#bottombar [data-tab="today"]\');if(!g||!b)return false;var m=/translateX\\((-?[\\d.]+)px\\)/.exec(g.style.transform);return !!m&&Math.abs(parseFloat(m[1])-b.offsetLeft)<2;})()'),

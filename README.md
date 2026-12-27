@@ -36,7 +36,7 @@ node tools/shots.js          # review screenshots
 
 ```
 npm run apk        # build dist/VerseMemorizer.apk (needs JDK + Android SDK build-tools 36.1)
-npm run apk:check  # install on a booted emulator, run 34 on-device assertions, capture screenshots
+npm run apk:check  # install on a booted emulator, run 37 on-device assertions, capture screenshots
 ```
 
 The APK is a thin offline WebView shell around the same single-file app: hardware back
@@ -47,13 +47,15 @@ app's theme color is mirrored onto the native status bar. Signed with `android/v
 ## Quality gates
 
 - Desktop: 328 unit + 56 browser + 7 PWA-http checks — green.
-- Mobile: 328 unit + 92 browser (390×844 touch emulation, incl. a hit-tested
+- Mobile: 328 unit + 93 browser (390×844 touch emulation, incl. a hit-tested
   swipe matrix: every tab swipes back and forth at neutral and form-control
-  heights, plus dynamic pager mid-drag, sliding tab-highlight pill, reactive
-  highlight crossfade, back routing, and AMOLED assertions) + 7 PWA-http — green.
-- APK: 36 on-device checks (first-run flow, dynamic pager swipe with
-  finger-following screens and highlight, reactive highlight crossfade,
-  sliding tab pill, back routing
+  heights, plus dynamic pager mid-drag with screens-only finger tracking,
+  reactive tab-highlight pill (instant snap, highlight stays on the source
+  tab mid-drag and reacts at release before the screens settle), back
+  routing, and AMOLED assertions) + 7 PWA-http — green.
+- APK: 37 on-device checks (first-run flow, dynamic pager swipe with
+  finger-following screens, reactive highlight that snaps at commit,
+  back routing
   sub-screen→Home and Settings→previous-page, stacked settings rows, no
   horizontal overflow, per-tab swipe matrix through the real WebView input
   pipeline, theme/status-bar sync incl. AMOLED true black, localStorage
@@ -79,3 +81,9 @@ registered CSS custom property mixed into the label/icon color, driven on the
 pill's timeline: raw finger progress during pager drags and the pill's .3s
 transition on taps, commits, and spring-backs, so highlight and pill move as
 one gesture (with a color-mix-less fallback and reduced-motion instant cuts).
+v2.2.2 (mobile): the highlight is reactive, not dynamic — the pill and the
+per-tab label/icon color snap instantly to the active tab the moment tab
+state changes (no glide, no crossfade, nothing trailing the transfer), while
+the screens keep the finger-tracking pager motion. Mid-drag the highlight
+deliberately stays on the source tab; it snaps to the destination at release,
+before the screens finish settling.

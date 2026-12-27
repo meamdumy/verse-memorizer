@@ -260,15 +260,16 @@
       b.classList.toggle('on', on2);
       if (on2) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
-    // The highlight pill slides to the active tab in concordance with every
-    // transfer, and the per-tab highlight crossfades on the same timeline;
-    // the first placement is instant so it doesn't fly in on boot.
+    // REACTIVE highlight: the pill snaps to the active tab and every tab's
+    // highlight intensity is rewritten raw the instant the tab state changes
+    // — no glide, no crossfade, nothing that trails the transfer. The screen
+    // transition keeps its own motion; the highlight simply reacts.
     if (hide || !active) return;
-    if (!lastGlideScreen) { placeGlide(active, false); syncHL(false); }
-    else if (active !== lastGlideScreen) { placeGlide(active, true); syncHL(true); }
+    placeGlide(active);
+    syncHL();
   }
 
-  // ------------------------------------------ sliding tab-highlight pill
+  // ------------------------------------------ reactive tab-highlight pill
   var lastGlideScreen = null;
   function glideEl() { return bottomBar ? $('.tabglide', bottomBar) : null; }
   function glideRect(screen) {
@@ -277,52 +278,44 @@
     if (!btn) return null;
     return { left: btn.offsetLeft, width: btn.offsetWidth };
   }
-  function placeGlide(screen, animate) {
+  // Raw placement — the pill has no transition, it IS the state.
+  function placeGlide(screen) {
     var gl = glideEl();
     var r = glideRect(screen);
     if (!gl || !r) return;
-    if (!animate) gl.classList.add('noanim');
     gl.style.width = r.width + 'px';
     gl.style.transform = 'translateX(' + r.left + 'px)';
-    if (!animate) { void gl.offsetWidth; gl.classList.remove('noanim'); }
     lastGlideScreen = screen;
   }
-  // During a pager drag the pill tracks the finger between two tab rects.
-  function glideDragTo(a, b, p) {
-    var gl = glideEl();
-    if (!gl || !a || !b) return;
-    gl.style.width = (a.width + (b.width - a.width) * p) + 'px';
-    gl.style.transform = 'translateX(' + (a.left + (b.left - a.left) * p) + 'px)';
-  }
   window.addEventListener('resize', function () {
-    if (lastGlideScreen && bottomBar && bottomBar.style.display !== 'none') placeGlide(lastGlideScreen, false);
+    if (lastGlideScreen && bottomBar && bottomBar.style.display !== 'none') placeGlide(lastGlideScreen);
   });
 
   // ------------------------------------- reactive per-tab highlight (--hl)
   // The highlight intensity is a per-button custom property the CSS mixes
-  // into the label/icon color. Setting it while the bar carries .dragging
-  // (finger-driven) or .nohlanim (instant placement) applies raw values;
-  // otherwise the registered-property transition animates it on the pill's
-  // .3s timeline, so highlight and pill move as one gesture.
+  // into the label/icon color. There is no transition on it: syncHL()
+  // rewrites every tab's value raw whenever the tab state changes, so the
+  // color reacts as one piece with the pill — both snap with the state.
   function setHL(screen, v) {
     if (!bottomBar || !screen) return;
     var b = bottomBar.querySelector('[data-tab="' + screen + '"]');
     if (b) b.style.setProperty('--hl', (Math.max(0, Math.min(1, v)) * 100).toFixed(1) + '%');
   }
-  function syncHL(animate) {
+  function syncHL() {
     if (!bottomBar) return;
-    if (!animate) bottomBar.classList.add('nohlanim');
     $$('.bbtn', bottomBar).forEach(function (b) {
       setHL(b.getAttribute('data-tab'), b.classList.contains('on') ? 1 : 0);
     });
-    if (!animate) { void bottomBar.offsetWidth; bottomBar.classList.remove('nohlanim'); }
   }
 
   // ------------------------------------------------------------- swipe nav
   // DYNAMIC pager swipe: once the gesture locks horizontally, both screens
-  // and the tab highlight follow the finger in real time (a true pager, not
-  // a post-release toggle). On release the pager completes to the neighbour
-  // tab (past threshold or on a fling) or springs back. Gated to root tab
+  // follow the finger in real time (a true pager, not a post-release
+  // toggle). On release the pager completes to the neighbour tab (past
+  // threshold or on a fling) or springs back. The tab highlight does NOT
+  // chase the finger — it reacts to state: it stays on the source tab
+  // during the drag and snaps to the destination the moment the commit is
+  // decided, while the screens keep their motion. Gated to root tab
   // screens; practice/welcome excluded; reduced-motion → instant cuts.
   function swipeEligible() {
     var cur = current();
@@ -346,7 +339,7 @@
         form: tag === 'input' || tag === 'select' || tag === 'textarea',
         idx: idx, locked: false, dir: 0, nb: null,
         curEl: null, prevEl: null, W: 0,
-        fromRect: null, toRect: null, fromScreen: null,
+        fromScreen: null,
         samples: []
       };
     }, { passive: true });
@@ -379,13 +372,6 @@
           bindScreenContent(g.prevEl, { screen: g.nb.screen, params: {} });
           appRoot.classList.add('pager-drag');
           g.fromScreen = TAB_MAP[current().screen] || '';
-          g.fromRect = glideRect(g.fromScreen);
-          g.toRect = glideRect(g.nb.screen);
-          var gl = glideEl();
-          if (gl) gl.classList.add('dragging');
-          // the bar-level class kills the --hl transition for the duration
-          // of the finger-driven drag (highlight tracks raw progress)
-          if (bottomBar) bottomBar.classList.add('dragging');
         }
         e.preventDefault();
       }
@@ -396,12 +382,8 @@
       if (dxR > lim) dxR = lim; else if (dxR < -lim) dxR = -lim;
       g.curEl.style.transform = 'translateX(' + dxR + 'px)';
       if (g.prevEl) g.prevEl.style.transform = 'translateX(' + (dxR + g.dir * g.W) + 'px)';
-      if (g.fromRect && g.toRect) {
-        var p = Math.abs(dxR) / g.W; if (p > 1) p = 1;
-        glideDragTo(g.fromRect, g.toRect, p);
-        // highlight crossfades with the pill on the same progress value
-        setHL(g.fromScreen, 1 - p); setHL(g.nb.screen, p);
-      }
+      // the highlight deliberately does NOT track the finger here — it
+      // stays reactive on the source tab until the commit is decided
       var now = Date.now();
       g.samples.push({ t: now, x: t.clientX });
       while (g.samples.length > 2 && now - g.samples[0].t > 120) g.samples.shift();
@@ -431,9 +413,12 @@
   // screen is removed and the preview becomes the live one; on cancel the
   // live screen STAYS and only the preview overlay is removed.
   function finishPager(p, commit) {
-    var gl = glideEl();
-    if (gl) gl.classList.remove('dragging');
-    if (bottomBar) bottomBar.classList.remove('dragging');
+    // REACTIVE highlight: the moment the outcome is decided — before the
+    // screens finish settling — the highlight snaps to its new state.
+    if (commit && p.nb) {
+      placeGlide(p.nb.screen);
+      setHL(p.fromScreen, 0); setHL(p.nb.screen, 1);
+    }
     function settle() {
       appRoot.classList.remove('pager-drag');
       if (commit && p.nb) {
@@ -449,7 +434,7 @@
           p.prevEl.style.transform = ''; p.prevEl.style.transition = '';
           p.prevEl.classList.remove('pager-new');
         }
-        updateBottomBar(current()); // slides the highlight pill to the target
+        updateBottomBar(current()); // re-snaps the reactive highlight (no-op visually)
         var heading = $('#screen-heading', appRoot);
         if (heading) { try { heading.focus({ preventScroll: true }); } catch (e2) { /* noop */ } }
         try { window.scrollTo(0, 0); } catch (e2) { /* noop */ }
@@ -459,9 +444,8 @@
           p.prevEl.style.transition = '';
           if (p.prevEl.parentNode) p.prevEl.parentNode.removeChild(p.prevEl);
         }
-        if (gl && p.fromScreen) placeGlide(p.fromScreen, true); // pill springs back
-        // highlight springs back with it (retargets from its current value)
-        syncHL(true);
+        if (p.fromScreen) placeGlide(p.fromScreen); // pill snaps home (it never left)
+        syncHL();                                   // highlight re-syncs raw
       }
     }
     if (reducedMotion()) { settle(); return; }
