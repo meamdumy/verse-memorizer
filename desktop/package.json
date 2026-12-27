@@ -1,0 +1,11 @@
+{
+  "name": "verse-memorizer-rebuild",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Verse Memorizer — offline Bible verse memorization trainer (BSB & WEB). Single-file desktop PWA + mobile PWA.",
+  "scripts": {
+    "build": "node tools/build.js",
+    "test": "node tools/test.js",
+    "verify": "node tools/build.js && node tools/test.js"
+  }
+}

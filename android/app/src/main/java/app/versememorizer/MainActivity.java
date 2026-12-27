@@ -1,6 +1,7 @@
 package app.versememorizer;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -10,10 +11,13 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
+import android.webkit.JsResult;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -52,6 +56,27 @@ public class MainActivity extends Activity {
         s.setUseWideViewPort(true);
         s.setTextZoom(100);
         web.setWebViewClient(new WebViewClient());
+        // Forward JS confirm()/alert() to native dialogs — without this the
+        // WebView silently suppresses them and every confirmation flow breaks.
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onJsConfirm(WebView view, String url, String message, final JsResult result) {
+                new AlertDialog.Builder(view.getContext())
+                        .setMessage(message)
+                        .setPositiveButton(android.R.string.ok, (d, w) -> result.confirm())
+                        .setNegativeButton(android.R.string.cancel, (d, w) -> result.cancel())
+                        .show();
+                return true;
+            }
+            @Override
+            public boolean onJsAlert(WebView view, String url, String message, final JsResult result) {
+                new AlertDialog.Builder(view.getContext())
+                        .setMessage(message)
+                        .setPositiveButton(android.R.string.ok, (d, w) -> result.confirm())
+                        .show();
+                return true;
+            }
+        });
         web.setWebContentsDebuggingEnabled(true); // allows chrome://inspect / CDP debugging
         web.addJavascriptInterface(new Bridge(this), "AndroidBridge");
         setContentView(web);
@@ -285,15 +310,18 @@ public class MainActivity extends Activity {
             return MaterialTheme.paletteJson(ctx);
         }
 
-        /** Theme the system bars to match the web app's dark/light theme. */
+        /** Theme the system bars to match the web app's dark/light theme.
+         *  Colors must match the app's CSS variables exactly:
+         *  light bg = #f4f1e8, dark bg = #0e1116. */
         @JavascriptInterface
         public void setStatusBarColor(boolean dark) {
             final MainActivity act = instance;
             if (act == null || act.getWindow() == null) return;
             act.runOnUiThread(new Runnable() {
                 @Override public void run() {
-                    act.getWindow().setStatusBarColor(dark ? 0xFF161512 : 0xFFF5F3EE);
-                    act.getWindow().setNavigationBarColor(dark ? 0xFF161512 : 0xFFF5F3EE);
+                    int barColor = dark ? Color.parseColor("#0e1116") : Color.parseColor("#f4f1e8");
+                    act.getWindow().setStatusBarColor(barColor);
+                    act.getWindow().setNavigationBarColor(barColor);
                     if (Build.VERSION.SDK_INT >= 23) {
                         int flags = act.getWindow().getDecorView().getSystemUiVisibility();
                         if (dark) flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;

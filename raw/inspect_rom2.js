@@ -1,0 +1,10 @@
+const fs = require('fs');
+const bst = JSON.parse(fs.readFileSync('./raw/bsb_bst.json', 'utf8'));
+const br = bst.find(b => b.abbrev === 'rm');
+console.log('baseline ROM lengths:', br.chapters.map(c => c.length).join(','));
+console.log('--- baseline ROM 14:20-23 ---');
+br.chapters[13].slice(19).forEach((v, i) => console.log(20 + i, JSON.stringify(v).slice(0, 100)));
+console.log('--- baseline ROM 15:31-33 ---');
+br.chapters[14].slice(30).forEach((v, i) => console.log(31 + i, JSON.stringify(v).slice(0, 100)));
+console.log('--- baseline ROM 16:20-27 ---');
+br.chapters[15].slice(19).forEach((v, i) => console.log(20 + i, JSON.stringify(v).slice(0, 100)));

@@ -1,0 +1,12 @@
+{
+  "name": "verse-memorizer",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Bible verse memorization trainer with gentle daily spaced repetition. BSB & WEB, offline-first PWA.",
+  "scripts": {
+    "data": "node tools/build_data.js",
+    "test": "node tools/test.js",
+    "build": "node tools/build_data.js && node tools/test.js",
+    "serve": "python -m http.server 8080 --directory web"
+  }
+}

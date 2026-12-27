@@ -1,0 +1,20 @@
+const fs = require('fs');
+const bst = JSON.parse(fs.readFileSync('./bsb_bst.json', 'utf8'));
+const tb = JSON.parse(fs.readFileSync('../raw2/en_bsb.json', 'utf8'));
+const lukBst = bst.find(b => b.abbrev === 'lc');
+const lukTb = tb.find(b => b.abbrev === 'lc');
+console.log('bst Luke chapters:', lukBst.chapters.length, 'ch17 len:', lukBst.chapters[16].length);
+console.log('tb  Luke chapters:', lukTb.chapters.length, 'ch17 len:', lukTb.chapters[16].length);
+console.log('--- BST Luke 17:33-37 ---');
+lukBst.chapters[16].slice(32, 37).forEach((v, i) => console.log(33 + i, JSON.stringify(v)));
+console.log('--- TB BSB Luke 17:33-36 ---');
+lukTb.chapters[16].slice(32, 36).forEach((v, i) => console.log(33 + i, JSON.stringify(v)));
+const w = JSON.parse(fs.readFileSync('../raw2/engwebu_LUK.json', 'utf8'));
+console.log('--- WEB(LUK src) 17:33-37 ---');
+w.filter(x => x._c === '17').slice(32).forEach(x => console.log(x._v, JSON.stringify(x.__text)));
+console.log('--- WEB(bible-api old) Luke 17 ---');
+const oldWeb = JSON.parse(fs.readFileSync('./web_bst.json', 'utf8'));
+oldWeb.find(b => b.abbrev === 'lc').chapters[16].slice(32).forEach((v, i) => console.log(33 + i, JSON.stringify(v)));
+// Romans check
+console.log('--- BST Romans 14 len:', bst.find(b => b.abbrev === 'rm').chapters[13].length, 'Rom16 len:', bst.find(b => b.abbrev === 'rm').chapters[15].length);
+console.log('--- old WEB Romans 14 len:', oldWeb.find(b => b.abbrev === 'rm').chapters[13].length, 'Rom16 len:', oldWeb.find(b => b.abbrev === 'rm').chapters[15].length);

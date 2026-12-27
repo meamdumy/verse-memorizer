@@ -38,13 +38,16 @@ echo "[3/7] linking resources + manifest..."
 "$AAPT2" link -o "$(w "$BUILD/base.apk")" -I "$(w "$PLATFORM")" \
   --manifest "$(w "$ANDROID/app/src/main/AndroidManifest.xml")" \
   --min-sdk-version 24 --target-sdk-version 36 \
-  --version-code 7 --version-name "1.6" \
+  --version-code 9 --version-name "2.0" \
   "$(w "$BUILD/res.zip")"
 
 echo "[4/7] compiling Java..."
 find "$ANDROID/app/src/main/java" -name '*.java' > "$BUILD/sources.txt"
 cygpath -w -f "$BUILD/sources.txt" > "$BUILD/sources.win.txt"
-javac -source 8 -target 8 -bootclasspath "$(w "$PLATFORM")" -d "$(w "$BUILD/classes")" @"$(w "$BUILD/sources.win.txt")" 2>&1 | grep -v "^Note:" || true
+# NOTE: source/target 11 (not 8) — JDK 21 javac with -source 8 emits a 6-arg
+# LambdaMetafactory indy that android.jar lacks ("Unable to find method
+# metafactory"). d8 still desugars lambdas for min-api 24, so the APK is safe.
+javac -source 11 -target 11 -bootclasspath "$(w "$PLATFORM")" -d "$(w "$BUILD/classes")" @"$(w "$BUILD/sources.win.txt")" 2>&1 | grep -v "^Note:" || true
 ls "$BUILD/classes/app/versememorizer/" | head
 
 echo "[5/7] dexing..."

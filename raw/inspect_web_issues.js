@@ -1,0 +1,16 @@
+const fs = require('fs');
+const sng = JSON.parse(fs.readFileSync('./raw2/webu/SNS.json', 'utf8'));
+const nam = JSON.parse(fs.readFileSync('./raw2/webu/NAH.json', 'utf8'));
+console.log('SNS _b codes:', [...new Set(sng.map(x => x._b))], 'len', sng.length, JSON.stringify(sng[0]).slice(0, 150));
+console.log('NAH _b codes:', [...new Set(nam.map(x => x._b))], 'len', nam.length, JSON.stringify(nam[0]).slice(0, 150));
+const rom = JSON.parse(fs.readFileSync('./raw2/webu/ROM.json', 'utf8'));
+const r14 = rom.filter(x => x._c === '14');
+console.log('WEB ROM 14 count:', r14.length, 'vs:', r14.map(x => x._v).join(','));
+r14.slice(19).forEach(x => console.log('  ', x._v, x.__text.slice(0, 80)));
+const r16 = rom.filter(x => x._c === '16');
+console.log('WEB ROM 16 count:', r16.length, 'vs:', r16.map(x => x._v).join(','));
+r16.slice(20).forEach(x => console.log('  ', x._v, x.__text.slice(0, 80)));
+const bst = JSON.parse(fs.readFileSync('./raw/bsb_bst.json', 'utf8'));
+const br = bst.find(b => b.abbrev === 'rm');
+console.log('BST ROM 14 len:', br.chapters[13].length, 'ROM 16 len:', br.chapters[15].length);
+br.chapters[15].slice(22).forEach((v, i) => console.log('  bst 16:', 23 + i, JSON.stringify(v).slice(0, 90)));

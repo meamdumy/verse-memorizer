@@ -1,633 +1,556 @@
-<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<html lang="en" data-theme="dark" data-textsize="normal">
 <head>
-<meta charset="UTF-8">
+<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#FEF7FF">
-<meta name="description" content="Memorize Bible verses with spaced repetition. BSB &amp; World English Bible.">
+<meta name="description" content="Memorize Bible verses with gentle, daily spaced repetition. BSB &amp; World English Bible. Works offline.">
 <title>Verse Memorizer</title>
+<meta name="theme-color" content="#f6f3ec">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<script src="bible-data.js"></script>
 <style>
-  /* Material Design 3 ("Material You") baseline palette, source #6750A4.
-     Tonal roles + surface containers; generous rounding; state layers.
-     On Android the accent can be re-tinted from the wallpaper (dynamic color). */
-  :root {
-    color-scheme: light;
-    --bg: #FEF7FF;                    /* surface */
-    --card: #F7F2FA;                  /* surface_container_low */
-    --card-hi: #ECE7F0;               /* surface_container_high */
-    --text: #1D1B20;                  /* on_surface */
-    --muted: #49454F;                 /* on_surface_variant */
-    --accent: #6750A4;                /* primary */
-    --accent-text: #FFFFFF;           /* on_primary */
-    --accent-soft: #E8DEF8;           /* secondary_container */
-    --accent-soft-text: #1D192B;      /* on_secondary_container */
-    --primary-container: #EADDFF;     /* primary_container */
-    --on-primary-container: #21005D;  /* on_primary_container */
-    --rubric: #7D5260;                /* tertiary */
-    --rubric-soft: #FFD8E4;           /* tertiary_container */
-    --ok: #386641;
-    --ok-soft: #BCF0C6;
-    --bad: #B3261E;                   /* error */
-    --bad-soft: #F9DEDC;              /* error_container */
-    --warn: #6B5900;
-    --warn-soft: #FBE7B0;
-    --border: #CAC4D0;                /* outline_variant */
-    --field-border: #79747E;          /* outline */
-    --input-bg: #F3EDF7;              /* surface_container */
-    --inverse-bg: #322F35;            /* inverse_surface */
-    --inverse-text: #F5EFF7;          /* inverse_on_surface */
-    --shadow: none;
-    --serif: Georgia, "Noto Serif", "Iowan Old Style", "Times New Roman", serif;
-  }
-  html[data-theme="dark"] {
-    color-scheme: dark;
-    --bg: #1D1B20;
-    --card: #211F26;                  /* surface_container_low (dark) */
-    --card-hi: #36343B;
-    --text: #E6E1E5;
-    --muted: #CAC4D0;
-    --accent: #D0BCFF;
-    --accent-text: #381E72;
-    --accent-soft: #4A4458;           /* secondary_container (dark) */
-    --accent-soft-text: #E8DEF8;
-    --primary-container: #4F378B;
-    --on-primary-container: #EADDFF;
-    --rubric: #EFB8C8;
-    --rubric-soft: #633B48;
-    --ok: #A5D6A7;
-    --ok-soft: #1E3A24;
-    --bad: #F2B8B5;
-    --bad-soft: #8C1D18;
-    --warn: #E6C067;
-    --warn-soft: #4A3B1A;
-    --border: #49454F;
-    --field-border: #938F99;
-    --input-bg: #2B2930;
-    --inverse-bg: #E6E1E5;
-    --inverse-text: #322F35;
-    --shadow: none;
-  }
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; padding: 0; }
-  body {
-    background: var(--bg); color: var(--text);
-    font-family: Roboto, "Segoe UI", system-ui, -apple-system, sans-serif;
-    font-size: 16px; line-height: 1.5;
-    min-height: 100vh;
-  }
-  header {
-    position: sticky; top: 0; z-index: 10;
-    background: var(--bg);
-    display: flex; align-items: center; gap: 10px;
-    /* edge-to-edge WebView: keep the masthead clear of the system status bar */
-    padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 12px;
-  }
-  header .logo { font-size: 20px; }
-  header h1 {
-    font-size: 22px; margin: 0; flex: 1;
-    font-weight: 400; letter-spacing: 0;
-  }
-  main { max-width: 720px; margin: 0 auto; padding: 16px; padding-bottom: 48px; }
-  .screen { display: none; }
-  .screen.active { display: block; animation: fade .18s ease; }
-  @keyframes fade { from { opacity: 0; transform: translateY(4px);} to { opacity: 1; transform: none;} }
+/* ============ Verse Memorizer — "Midnight Sanctum" design language ============
+   Dark-first, glassy cards, jade & gold accents, serif display type.
+   Desktop-first layout with a responsive single-column fallback. */
+:root{
+  --bg:#0e1116;
+  --surface:rgba(255,255,255,.045);
+  --surface-2:rgba(255,255,255,.08);
+  --ink:#e9e7de;
+  --muted:#9aa398;
+  --line:rgba(255,255,255,.10);
+  --accent:#63c7a3;
+  --accent-ink:#06231a;
+  --accent-soft:rgba(99,199,163,.15);
+  --gold:#e3b45c;
+  --gold-soft:rgba(227,180,92,.16);
+  --danger:#e0796d;
+  --danger-soft:rgba(224,121,109,.16);
+  --shadow:0 1px 0 rgba(255,255,255,.05) inset,0 14px 34px -16px rgba(0,0,0,.65);
+  --shadow-lift:0 1px 0 rgba(255,255,255,.07) inset,0 20px 44px -16px rgba(0,0,0,.75);
+  --verse-size:1.18rem;
+  color-scheme:dark;
+}
+html[data-theme="light"]{
+  --bg:#f4f1e8;
+  --surface:rgba(255,255,255,.82);
+  --surface-2:rgba(64,58,44,.07);
+  --ink:#26231a;
+  --muted:#6d6858;
+  --line:rgba(64,58,44,.14);
+  --accent:#2f6b4f;
+  --accent-ink:#f4fbf7;
+  --accent-soft:rgba(47,107,79,.12);
+  --gold:#a97b23;
+  --gold-soft:rgba(169,123,35,.14);
+  --danger:#a8453a;
+  --danger-soft:rgba(168,69,58,.12);
+  --shadow:0 1px 2px rgba(38,35,26,.06),0 10px 26px -14px rgba(38,35,26,.22);
+  --shadow-lift:0 2px 4px rgba(38,35,26,.08),0 18px 36px -14px rgba(38,35,26,.28);
+  color-scheme:light;
+}
+html[data-textsize="small"]{ --verse-size:1.04rem; }
+html[data-textsize="large"]{ --verse-size:1.45rem; }
 
-  .card {
-    background: var(--card); border: none; border-radius: 16px;
-    padding: 18px; margin-bottom: 12px;
-    box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 1px 3px rgba(0,0,0,.07);
-  }
-  .card h2 { margin: 0 0 6px; font-size: 18px; font-weight: 500; }
-  .card p { margin: 4px 0; color: var(--muted); }
-  .muted { color: var(--muted); }
-  .small { font-size: 13px; }
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:
+    radial-gradient(1100px 520px at 88% -12%, rgba(99,199,163,.11), transparent 62%),
+    radial-gradient(820px 460px at -12% 12%, rgba(227,180,92,.08), transparent 58%),
+    radial-gradient(700px 700px at 50% 120%, rgba(99,199,163,.05), transparent 60%),
+    var(--bg);
+  background-attachment:fixed;
+  color:var(--ink);
+  font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  font-size:16px; line-height:1.55;
+  -webkit-font-smoothing:antialiased;
+  min-height:100vh;
+}
+#app{max-width:1060px;margin:0 auto;padding:34px 36px 72px;min-height:100vh}
+@media (max-width:760px){ #app{max-width:560px;padding:20px 16px 56px} }
 
-  button {
-    font: inherit; cursor: pointer; border: none; border-radius: 999px;
-    padding: 10px 24px; background: var(--accent); color: var(--accent-text);
-    font-weight: 500; letter-spacing: .01em; min-height: 40px;
-    transition: box-shadow .15s, filter .12s;
-  }
-  button:hover { box-shadow: 0 1px 3px rgba(0,0,0,.18); }
-  button:active { filter: brightness(.94); }
-  button.secondary { background: var(--accent-soft); color: var(--accent-soft-text); }
-  button.ghost { background: transparent; color: var(--accent); padding: 10px 16px; }
-  button.danger { background: var(--bad-soft); color: var(--bad); }
-  button:disabled { opacity: .38; cursor: default; box-shadow: none; }
-  .btn-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.screen{animation:fadeUp .34s cubic-bezier(.2,.7,.3,1) both}
+@keyframes fadeUp{from{opacity:0;transform:translateY(12px) scale(.995)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
 
-  select, input[type="text"], input[type="time"], input[type="search"] {
-    font: inherit; color: var(--text); background: transparent;
-    border: 1px solid var(--field-border); border-radius: 12px; padding: 12px 14px;
-    width: 100%; min-height: 48px;
-  }
-  select:focus, input[type="text"]:focus, input[type="time"]:focus, input[type="search"]:focus {
-    outline: 2px solid var(--accent); outline-offset: -1px; border-color: var(--accent);
-  }
-  label, .field-label { display: block; font-weight: 600; margin: 12px 0 4px; font-size: 14px; }
-  .field { margin-bottom: 8px; }
+h1,h2,h3,.serif{font-family:Georgia,"Iowan Old Style","Palatino Linotype","Book Antiqua",serif}
+h1{font-size:1.6rem;line-height:1.2;margin:0;outline:none;letter-spacing:-.01em}
+h2{font-size:1.06rem;margin:0 0 8px}
+p{margin:.45em 0}
+.muted{color:var(--muted)}
+.small{font-size:.86rem}
+.gradient-text{
+  background:linear-gradient(92deg,var(--accent) 10%,var(--gold) 90%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+}
 
-  /* Themed dropdowns: the native <select> popup is drawn by the OS in its own
-     theme (white-on-grey even when the app is dark), so every <select> gets a
-     visual twin styled entirely from theme variables. */
-  .dd { position: relative; }
-  .dd-btn {
-    font: inherit; width: 100%; min-height: 48px; text-align: left; cursor: pointer;
-    display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    color: var(--text); background: var(--input-bg);
-    border: 1px solid var(--field-border); border-radius: 12px; padding: 12px 14px;
-  }
-  .dd-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
-  .dd-chev { color: var(--muted); flex: none; display: inline-flex; }
-  .dd-chev svg.ic { width: 18px; height: 18px; }
-  .dd-panel {
-    position: absolute; z-index: 40; left: 0; right: 0; margin-top: 6px; display: none;
-    max-height: 264px; overflow-y: auto; padding: 6px;
-    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
-    box-shadow: 0 4px 14px rgba(0,0,0,.22);
-  }
-  .dd.open .dd-panel { display: block; }
-  .dd-opt {
-    display: block; width: 100%; text-align: left; cursor: pointer;
-    border: none; background: transparent; color: var(--text);
-    font: inherit; font-size: 15px; padding: 10px 12px; border-radius: 8px; min-height: 42px;
-  }
-  .dd-opt:hover { background: var(--accent-soft); }
-  .dd-opt.sel { background: var(--accent-soft); color: var(--accent-soft-text); font-weight: 600; }
+.topbar{display:flex;align-items:center;gap:12px;margin-bottom:22px}
+.topbar h1{flex:1}
+.iconbtn{
+  border:1px solid var(--line);background:var(--surface);color:var(--ink);
+  border-radius:13px;width:42px;height:42px;font-size:1.15rem;line-height:1;cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center;flex:none;
+  backdrop-filter:blur(8px);transition:transform .12s ease,border-color .12s ease,background .12s;
+}
+.iconbtn:hover{border-color:var(--accent)}
+.iconbtn:active{transform:scale(.94)}
 
-  .seg { display: flex; border: 1px solid var(--field-border); border-radius: 999px; overflow: hidden; }
-  .seg button { flex: 1; border-radius: 0; background: transparent; color: var(--text); padding: 10px 8px; font-size: 14px; font-weight: 500; min-height: 40px; }
-  .seg button.on { background: var(--accent-soft); color: var(--accent-soft-text); }
+.brandline{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+.brandmark{
+  width:42px;height:42px;border-radius:13px;flex:none;
+  background:linear-gradient(135deg,#79d3ab,#2f6b4f 70%);
+  color:#f2fbf7;display:flex;align-items:center;justify-content:center;
+  font-family:Georgia,serif;font-size:1.3rem;
+  box-shadow:0 8px 22px -8px rgba(99,199,163,.55),0 1px 0 rgba(255,255,255,.25) inset;
+}
+.tagline{color:var(--muted);font-size:.92rem;margin:0 0 26px;font-style:italic;font-family:Georgia,serif}
 
-  .tile {
-    display: flex; align-items: center; gap: 14px; width: 100%; text-align: left;
-    background: var(--card); border: none; border-radius: 16px;
-    padding: 16px; margin-bottom: 12px; color: var(--text);
-    box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 1px 3px rgba(0,0,0,.07);
-    transition: box-shadow .15s;
-  }
-  .tile:hover { box-shadow: 0 2px 6px rgba(0,0,0,.12); }
-  .tile .emoji { font-size: 26px; width: 48px; height: 48px; border-radius: 999px;
-    background: var(--primary-container); color: var(--on-primary-container);
-    display: flex; align-items: center; justify-content: center; flex: none; }
-  .tile .t { flex: 1; min-width: 0; }
-  .tile .t b { display: block; font-size: 16px; }
-  .tile .t span { display: block; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
-  .tile .chev { color: var(--muted); font-size: 18px; flex: none; }
+.card{
+  background:var(--surface);border:1px solid var(--line);border-radius:20px;
+  padding:20px;margin:0 0 16px;box-shadow:var(--shadow);
+  backdrop-filter:blur(10px);
+}
+.card.flush{padding:0;overflow:hidden}
 
-  .badge {
-    display: inline-block; font-size: 11px; font-weight: 600; border-radius: 8px;
-    padding: 3px 10px; background: var(--accent-soft); color: var(--accent-soft-text); margin-left: 6px;
-    vertical-align: middle;
-  }
-  .badge.ok { background: var(--ok-soft); color: var(--ok); }
-  .badge.warn { background: var(--warn-soft); color: var(--warn); }
-  .badge.bad { background: var(--bad-soft); color: var(--bad); }
+.btn{
+  appearance:none;border:1px solid var(--line);background:var(--surface);color:var(--ink);
+  border-radius:14px;padding:12px 18px;font-size:.95rem;font-weight:650;cursor:pointer;
+  backdrop-filter:blur(8px);
+  transition:transform .13s ease,box-shadow .13s ease,border-color .13s ease,background .13s ease,filter .13s;
+}
+.btn:active{transform:scale(.97)}
+.btn:disabled{opacity:.42;cursor:default;transform:none}
+.btn-primary{
+  background:linear-gradient(180deg,#74d3ac,#43a37f);
+  border-color:rgba(99,199,163,.6);color:#06231a;
+  box-shadow:0 8px 20px -8px rgba(99,199,163,.55),0 1px 0 rgba(255,255,255,.3) inset;
+}
+html[data-theme="light"] .btn-primary{color:#f4fbf7;box-shadow:0 8px 18px -8px rgba(47,107,79,.5)}
+.btn-gold{background:linear-gradient(180deg,#eec078,#d9a445);border-color:rgba(227,180,92,.6);color:#241c0c}
+.btn-danger{color:var(--danger);border-color:var(--danger);background:transparent}
+.btn-ghost{background:transparent}
+.btn-block{display:block;width:100%;text-align:center}
+.btn-row{display:flex;gap:10px;flex-wrap:wrap}
+.btn-row .btn{flex:1 1 auto}
 
-  /* Scripture is set like a printed page: serif, generous leading, rubric-red
-     verse numbers. This is the one bold element of the app. */
-  .verse-text { font-family: var(--serif); font-size: var(--verse-size, 20px); line-height: 1.9; }
-  html[data-verse-size="small"] { --verse-size: 17px; }
-  html[data-verse-size="normal"] { --verse-size: 20px; }
-  html[data-verse-size="large"] { --verse-size: 25px; }
-  .verse-text .ref {
-    display: block; font-family: var(--serif); font-weight: 700; margin-bottom: 8px;
-    color: var(--rubric); font-size: 15px; letter-spacing: .02em;
-    font-variant: small-caps;
-  }
+.seg{display:flex;background:var(--surface-2);border-radius:14px;padding:4px;gap:4px;margin:10px 0;border:1px solid var(--line)}
+.seg button{
+  flex:1;border:0;background:transparent;color:var(--muted);padding:9px 6px;
+  border-radius:11px;font-size:.9rem;font-weight:700;cursor:pointer;transition:all .16s ease;
+}
+.seg button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 2px 8px rgba(0,0,0,.25)}
 
-  /* Blanks read as fill-in lines on the printed verse, not as form fields. */
-  .blank {
-    display: inline-block; border: none; border-bottom: 2px solid var(--accent);
-    background: transparent; color: var(--text);
-    font: inherit; font-size: calc(var(--verse-size, 20px) - 1px); padding: 2px 6px; margin: 0 1px; text-align: center;
-    min-width: 44px; outline: none; border-radius: 0;
-  }
-  .blank:focus { border-bottom-color: var(--rubric); }
-  .blank:focus-visible { outline: 2px solid var(--rubric); outline-offset: 2px; }
-  .blank.correct { border-bottom-color: var(--ok); color: var(--ok); }
-  .blank.wrong { border-bottom-color: var(--bad); color: var(--bad); background: var(--rubric-soft); }
-  .blank.locked { pointer-events: none; }
+.badge{
+  display:inline-block;font-size:.68rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;
+  padding:3px 9px;border-radius:999px;background:var(--accent-soft);color:var(--accent);vertical-align:middle;
+  border:1px solid rgba(99,199,163,.35);
+}
+.badge.done{background:var(--gold-soft);color:var(--gold);border-color:rgba(227,180,92,.4)}
 
-  .dots { display: flex; gap: 6px; margin: 10px 0 4px; }
-  .dot { width: 26px; height: 6px; border-radius: 3px; background: var(--border); }
-  .dot.done { background: var(--ok); }
-  .dot.now { background: var(--accent); }
+.bar{height:8px;background:var(--surface-2);border-radius:99px;overflow:hidden;margin-top:10px;border:1px solid var(--line)}
+.bar>i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--gold));border-radius:99px;transition:width .4s cubic-bezier(.2,.7,.3,1)}
 
-  .banner { border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; font-size: 14px; font-weight: 600; }
-  .banner.ok { background: var(--ok-soft); color: var(--ok); }
-  .banner.bad { background: var(--bad-soft); color: var(--bad); }
-  .banner.warn { background: var(--warn-soft); color: var(--warn); }
-  .banner.info { background: var(--primary-container); color: var(--on-primary-container); }
+.dots{display:flex;gap:8px;margin-top:14px}
+.dots i{width:11px;height:11px;border-radius:50%;background:var(--surface-2);border:1px solid var(--line);transition:all .2s}
+.dots i.done{background:var(--accent);border-color:var(--accent);box-shadow:0 0 8px rgba(99,199,163,.5)}
+.dots i.cur{background:var(--gold);border-color:var(--gold);box-shadow:0 0 0 4px var(--gold-soft),0 0 12px rgba(227,180,92,.6)}
 
-  .vrow { display: flex; align-items: center; gap: 10px; padding: 10px 4px; border-bottom: 1px solid var(--border); }
-  .vrow:last-child { border-bottom: none; }
-  .vrow input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
-  .vrow .vt { flex: 1; min-width: 0; font-size: 14px; }
-  .vrow .vn { font-family: var(--serif); font-weight: 700; color: var(--rubric); margin-right: 6px; font-variant: small-caps; }
-  .addbtn { flex: none; width: 44px; height: 44px; border-radius: 999px; background: var(--primary-container); color: var(--on-primary-container); font-size: 18px; font-weight: 700; border: none; }
+.verse-text{font-family:Georgia,"Iowan Old Style",serif;font-size:var(--verse-size);line-height:1.85}
+.verse-text .tok{white-space:pre-wrap}
+.blank{
+  font:inherit;color:inherit;background:rgba(99,199,163,.07);border:0;border-bottom:2px solid rgba(99,199,163,.45);
+  padding:2px 5px;margin:0 2px;text-align:center;min-width:4ch;outline:none;border-radius:7px 7px 0 0;
+  transition:border-color .16s ease,background .16s ease,box-shadow .16s;
+}
+html[data-theme="light"] .blank{background:rgba(47,107,79,.07);border-bottom-color:rgba(47,107,79,.4)}
+.blank:hover{background:rgba(99,199,163,.12)}
+.blank:focus{border-bottom-color:var(--accent);box-shadow:0 6px 14px -8px rgba(99,199,163,.5);background:rgba(99,199,163,.12)}
+.blank.wrong{border-bottom-color:var(--danger);background:var(--danger-soft)}
+.blank.correct{border-bottom-color:var(--accent);color:var(--muted)}
+.blank:disabled{cursor:default}
 
-  .progress { height: 6px; border-radius: 999px; background: var(--border); overflow: hidden; margin-top: 8px; }
-  .progress > div { height: 100%; background: var(--accent); border-radius: 999px; }
-  .progress > div.full { background: var(--ok); }
+.msg{min-height:1.4em;font-size:.93rem;font-weight:650;margin:12px 0 0}
+.msg.err{color:var(--danger)}
+.msg.ok{color:var(--accent)}
 
-  #toast {
-    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(80px);
-    background: var(--inverse-bg); color: var(--inverse-text); padding: 12px 20px; border-radius: 8px;
-    font-size: 14px; font-weight: 500; z-index: 100; opacity: 0; transition: all .25s;
-    max-width: 90vw; text-align: center; pointer-events: none;
-    box-shadow: 0 3px 5px rgba(0,0,0,.2), 0 6px 10px rgba(0,0,0,.14);
-  }
-  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.list{display:flex;flex-direction:column;gap:12px}
+.list-item{
+  display:block;width:100%;text-align:left;border:1px solid var(--line);background:var(--surface);
+  border-radius:18px;padding:16px 18px;cursor:pointer;box-shadow:var(--shadow);
+  transition:transform .14s ease,border-color .14s ease,box-shadow .14s;color:var(--ink);font:inherit;
+  backdrop-filter:blur(8px);
+}
+.list-item .ref{font-weight:700;font-size:1.02rem;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-family:Georgia,serif}
+.list-item .status{font-size:.84rem;color:var(--muted);margin-top:5px}
 
-  .topnav { position: relative; display: flex; align-items: center; gap: 10px; margin-bottom: 14px; min-height: 44px; }
-  .topnav h2 { margin: 0; font-size: 20px; flex: 1; font-weight: 500; text-align: center; }
-  /* Subscreen action button: floats right so the title stays centered; sized to its text */
-  .topnav-add {
-    position: absolute; right: 0; top: 50%; transform: translateY(-50%);
-    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-    padding: 8px 14px; min-height: 36px; font-size: 14px;
-  }
-  .topnav-add svg.ic { width: 16px; height: 16px; }
+.tile{
+  display:block;width:100%;text-align:left;border:1px solid var(--line);background:var(--surface);
+  border-radius:20px;padding:20px 22px;cursor:pointer;box-shadow:var(--shadow);
+  transition:transform .14s ease,border-color .14s ease,box-shadow .14s;color:var(--ink);font:inherit;
+  backdrop-filter:blur(8px);position:relative;overflow:hidden;
+}
+.tile::before{
+  content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .2s;
+  background:radial-gradient(420px 120px at 20% 0%,rgba(99,199,163,.14),transparent 70%);
+}
+.tile:hover::before{opacity:1}
+.tile .t-title{font-family:Georgia,serif;font-size:1.15rem;font-weight:700;display:flex;align-items:center;gap:9px}
+.tile .t-sub{font-size:.87rem;color:var(--muted);margin-top:6px}
+.tile .t-count{margin-left:auto;background:var(--accent-soft);color:var(--accent);border:1px solid rgba(99,199,163,.35);border-radius:999px;padding:2px 11px;font-size:.8rem;font-weight:800;font-family:ui-sans-serif,system-ui,sans-serif}
 
-  .help-step { display: flex; gap: 12px; margin-bottom: 14px; }
-  .help-step .n { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--accent-text); display: flex; align-items: center; justify-content: center; font-weight: 700; }
+/* desktop dashboard */
+.dash{display:grid;grid-template-columns:1.35fr 1fr;gap:18px;align-items:start}
+.dash .col{display:flex;flex-direction:column;gap:16px}
+.tile-feature{padding:26px 26px 24px}
+.tile-feature .t-big{
+  display:block;font-family:Georgia,serif;font-size:3.2rem;line-height:1;margin:10px 0 2px;
+  background:linear-gradient(92deg,var(--accent),var(--gold));
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+}
+.tile-feature .t-label{font-size:.9rem;color:var(--muted)}
+@media (max-width:760px){ .dash{grid-template-columns:1fr} .tile-feature .t-big{font-size:2.4rem} }
 
-  .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; }
-  .switch-row b { font-size: 15px; }
-  .switch { position: relative; width: 52px; height: 32px; flex: none; }
-  /* Invisible hit area larger than the visible switch (44px target). */
-  .switch input { opacity: 0; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 64px; height: 44px; margin: 0; cursor: pointer; z-index: 2; }
-  .switch .slider { position: absolute; inset: 0; background: var(--input-bg); border: 2px solid var(--field-border); border-radius: 999px; transition: .15s; }
-  .switch .slider::before { content: ""; position: absolute; width: 16px; height: 16px; border-radius: 50%; background: var(--field-border); top: 6px; left: 6px; transition: .15s; }
-  .switch input:checked + .slider { background: var(--accent); border-color: var(--accent); }
-  .switch input:checked + .slider::before { width: 24px; height: 24px; top: 2px; left: 2px; transform: translateX(20px); background: var(--accent-text); }
+/* desktop practice layout */
+.practice-grid{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:20px;align-items:start}
+.practice-grid .p-left{display:flex;flex-direction:column;gap:16px;min-width:0}
+.practice-grid .p-right{display:flex;flex-direction:column;gap:12px;position:sticky;top:24px}
+@media (max-width:860px){ .practice-grid{grid-template-columns:1fr} .practice-grid .p-right{position:static} }
 
-  .browse-verse { padding: 6px 0; }
-  .browse-verse .num { color: var(--rubric); font-family: var(--serif); font-weight: 700; font-size: 12px; margin-right: 6px; }
-  .center { text-align: center; }
-  .big-emoji { line-height: 1; color: var(--accent); opacity: .9; }
-  /* Material icons replacing emoji glyphs */
-  svg.ic { width: 1.1em; height: 1.1em; vertical-align: -0.18em; fill: currentColor; flex: none; }
-  .tile .emoji svg.ic { width: 26px; height: 26px; }
-  .big-emoji svg.ic { width: 56px; height: 56px; }
-  @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
-  }
-  .addbtn { display: inline-flex; align-items: center; justify-content: center; }
-  .addbtn svg.ic { width: 22px; height: 22px; }
+.empty{text-align:center;padding:52px 24px;color:var(--muted)}
+.empty .big{font-family:Georgia,serif;font-size:1.4rem;color:var(--ink);margin-bottom:8px}
+.celebrate{text-align:center;padding:44px 22px}
+.celebrate .big{font-family:Georgia,serif;font-size:1.6rem;margin-bottom:8px}
+.celebrate .spark{font-size:2rem;display:block;margin-bottom:10px;filter:drop-shadow(0 0 12px rgba(227,180,92,.5))}
+.locked-note{
+  background:var(--gold-soft);border:1px solid rgba(227,180,92,.35);border-radius:14px;
+  padding:14px 16px;font-size:.92rem;margin-bottom:16px;
+}
+.verse-row{display:flex;gap:14px;align-items:flex-start;padding:11px 2px;border-bottom:1px solid var(--line)}
+.verse-row:last-child{border-bottom:0}
+.verse-row .vnum{font-weight:800;color:var(--accent);min-width:2.5ch;text-align:right;flex:none;font-size:.9rem;padding-top:3px}
+.verse-row .vtext{flex:1;font-family:Georgia,serif;font-size:1.02rem;line-height:1.7}
+.verse-row .addbtn{
+  flex:none;border:1px solid var(--line);background:var(--surface);color:var(--accent);
+  border-radius:11px;width:36px;height:36px;font-size:1.2rem;line-height:1;cursor:pointer;font-weight:700;
+  transition:transform .12s,border-color .12s,background .12s;
+}
+.verse-row .addbtn:hover{border-color:var(--accent);background:var(--accent-soft)}
+.verse-row .addbtn:active{transform:scale(.9)}
 
-  /* The welcome hero is the product itself: a verse, typeset. */
-  .hero { padding: 26px 8px 18px; }
-  .hero-verse { font-family: var(--serif); font-size: 25px; line-height: 1.55; margin: 0 0 10px; }
-  .hero-ref { font-size: 13px; color: var(--rubric); margin: 0; letter-spacing: .03em; font-variant: small-caps; }
-  @media (max-width: 480px) {
-    main { padding: 12px; }
-    .verse-text { font-size: 17px; }
-  }
+.check-row{display:flex;gap:10px;align-items:flex-start;padding:10px 2px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:8px}
+.check-row:last-child{border-bottom:0}
+.check-row:hover{background:var(--surface-2)}
+.check-row input[type=checkbox]{width:18px;height:18px;margin-top:3px;accent-color:var(--accent);flex:none}
+.check-row .cnum{font-weight:700;color:var(--accent);min-width:2.5ch;text-align:right;flex:none;font-size:.9rem;padding-top:2px}
+.check-row .ctext{flex:1;font-size:.92rem;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.scrollbox{max-height:330px;overflow-y:auto;border:1px solid var(--line);border-radius:14px;padding:6px 14px;background:var(--surface)}
+.field{display:flex;flex-direction:column;gap:6px;margin:12px 0}
+.field label{font-size:.78rem;font-weight:750;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.field input[type=text],.field input[type=time],.field select{
+  font:inherit;color:var(--ink);background:var(--surface-2);border:1px solid var(--line);
+  border-radius:13px;padding:11px 13px;width:100%;outline:none;transition:border-color .15s;
+}
+.field input:focus,.field select:focus{border-color:var(--accent)}
+.rowline{display:flex;gap:12px;align-items:center}
+.rowline .field{flex:1;margin:0}
+.switchrow{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:6px 0}
+.switch{position:relative;width:54px;height:31px;flex:none;cursor:pointer}
+.switch input{opacity:0;width:100%;height:100%;margin:0;position:absolute;z-index:2;cursor:pointer}
+.switch .track{position:absolute;inset:0;background:var(--surface-2);border:1px solid var(--line);border-radius:99px;transition:background .18s}
+.switch .track::after{content:"";position:absolute;top:3px;left:3px;width:25px;height:25px;border-radius:50%;background:var(--ink);opacity:.85;box-shadow:0 1px 4px rgba(0,0,0,.4);transition:transform .18s,background .18s}
+.switch input:checked + .track{background:var(--accent);border-color:var(--accent)}
+.switch input:checked + .track::after{transform:translateX(23px);background:#06231a;opacity:1}
+
+.banner{background:var(--accent-soft);border:1px solid rgba(99,199,163,.35)}
+.banner .b-text{font-weight:700;font-size:.97rem}
+
+.toastwrap{position:fixed;left:0;right:0;bottom:26px;display:flex;flex-direction:column;align-items:center;gap:8px;z-index:80;pointer-events:none;padding:0 16px}
+.toast{
+  background:rgba(16,20,17,.92);color:#eef3ee;border:1px solid rgba(255,255,255,.14);
+  padding:12px 20px;border-radius:14px;font-size:.9rem;font-weight:650;
+  box-shadow:0 18px 40px -14px rgba(0,0,0,.7);backdrop-filter:blur(10px);
+  max-width:520px;animation:fadeUp .26s ease both;
+}
+html[data-theme="light"] .toast{background:#26231a;color:#f6f3ec;border-color:rgba(255,255,255,.12)}
+
+.modal-overlay{position:fixed;inset:0;background:rgba(6,8,10,.55);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:22px;z-index:90;animation:fadeUp .2s ease both}
+.modal{background:var(--surface);border:1px solid var(--line);border-radius:22px;padding:24px;max-width:380px;width:100%;box-shadow:var(--shadow-lift);backdrop-filter:blur(16px)}
+.modal h2{margin-bottom:6px}
+.modal .m-body{font-size:.94rem;color:var(--muted);margin-bottom:20px}
+
+.helpblock{margin-bottom:18px}
+.helpblock h3{font-size:1rem;margin:0 0 5px}
+.helpblock p{font-size:.92rem;color:var(--muted);margin:0}
+.about{text-align:center;color:var(--muted);font-size:.8rem;margin-top:30px}
+.kbd{font-family:ui-monospace,monospace;background:var(--surface-2);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:.85em}
+.progressline{display:flex;align-items:center;gap:12px;margin-top:12px}
+.progressline .pct{font-size:.8rem;font-weight:800;color:var(--accent);flex:none}
+.progressline .bar{flex:1;margin-top:0}
+.statusline{font-size:.86rem;color:var(--muted);margin-top:8px}
+.divider{height:1px;background:var(--line);margin:16px 0}
+
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px;border-radius:8px}
+h1:focus-visible{outline:none}
+.quote-card{position:relative;overflow:hidden}
+.quote-card .q-mark{
+  position:absolute;top:-14px;left:8px;font-family:Georgia,serif;font-size:4.4rem;line-height:1;
+  color:var(--gold);opacity:.28;pointer-events:none;
+}
+.quote-card .q-text{font-family:Georgia,serif;font-size:1.02rem;line-height:1.7;margin:6px 0 8px}
+.quote-card .q-ref{font-size:.8rem;color:var(--gold);font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+/* ---- mobile app shell (glassy tab bar + raised Add FAB) ---- */
+#tabbar{
+  position:fixed;left:0;right:0;bottom:0;z-index:60;display:none;
+  grid-template-columns:repeat(5,1fr);align-items:end;
+  background:var(--surface);backdrop-filter:blur(16px);
+  border-top:1px solid var(--line);
+  padding:6px 8px calc(6px + env(safe-area-inset-bottom));
+  box-shadow:0 -12px 30px -18px rgba(0,0,0,.6);
+}
+#tabbar button{
+  appearance:none;background:none;border:0;color:var(--muted);cursor:pointer;
+  display:flex;flex-direction:column;align-items:center;gap:3px;
+  font-size:.66rem;font-weight:750;letter-spacing:.02em;padding:7px 0;border-radius:12px;
+  transition:color .15s ease;
+}
+#tabbar button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#tabbar button.active{color:var(--accent)}
+#tabbar .tab-add .fab{
+  width:46px;height:46px;border-radius:50%;margin-top:-24px;
+  background:linear-gradient(180deg,#74d3ac,#43a37f);color:#06231a;
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:0 10px 24px -8px rgba(99,199,163,.65),0 1px 0 rgba(255,255,255,.35) inset;
+  border:3px solid var(--bg);
+}
+#tabbar .tab-add .fab svg{width:22px;height:22px;stroke-width:2.2}
+html[data-theme="light"] #tabbar .tab-add .fab{color:#f4fbf7}
+@media (max-width:760px){
+  #tabbar{display:grid}
+  #app{padding:14px 14px calc(88px + env(safe-area-inset-bottom));max-width:none}
+  .topbar{position:sticky;top:0;z-index:40;padding:10px 0;margin-bottom:14px;
+    background:linear-gradient(180deg,var(--bg) 76%,transparent);backdrop-filter:blur(10px)}
+  .card{padding:16px;border-radius:18px}
+  .tile{padding:16px 18px}
+  .tile-feature{padding:20px}
+  .tile-feature .t-big{font-size:2.6rem}
+  .practice-grid{gap:14px}
+  .btn{padding:13px 16px}
+  .list-item{padding:14px 16px}
+  .dash{gap:14px}
+}
+
+@media (hover:hover) and (pointer:fine){
+  .tile:hover,.list-item:hover{transform:translateY(-2px);border-color:rgba(99,199,163,.45);box-shadow:var(--shadow-lift)}
+  .btn:hover:not(:disabled){filter:brightness(1.08)}
+  .btn-primary:hover:not(:disabled){box-shadow:0 10px 24px -8px rgba(99,199,163,.65),0 1px 0 rgba(255,255,255,.3) inset}
+}
 </style>
 </head>
 <body>
-<header>
-  <h1>Verse Memorizer</h1>
-</header>
-<main id="app">
-
-  <!-- ============ WELCOME (first run) ============ -->
-  <section class="screen" id="screen-welcome">
-    <div class="hero">
-      <p class="hero-verse">"Your word is a lamp to my feet and a light to my path."</p>
-      <p class="hero-ref">Psalm 119:105, Berean Standard Bible</p>
-    </div>
-    <div class="card">
-      <h2>Learn a verse a day, until it lives in you.</h2>
-      <p>Choose verses from the Berean Standard Bible or the World English Bible. Read each one on Day&nbsp;1. Then each day a growing share of its words becomes blank for you to fill in — 10% on Day&nbsp;2, 20% on Day&nbsp;3, and so on. Everything works offline, and you'll be reminded daily at 7&nbsp;AM.</p>
-      <div class="btn-row">
-        <button id="welcomeStart">Start memorizing</button>
-        <button class="secondary" id="welcomeHelp">How it works</button>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============ HOME ============ -->
-  <section class="screen" id="screen-home">
-    <button class="tile" id="todayTile">
-      <span class="emoji"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19.07 4.93l-1.41 1.41C19.1 7.79 20 9.79 20 12c0 4.42-3.58 8-8 8s-8-3.58-8-8c0-4.08 3.05-7.44 7-7.93v2.02C8.16 6.57 6 9.03 6 12c0 3.31 2.69 6 6 6s6-2.69 6-6c0-1.66-.67-3.16-1.76-4.24l-1.41 1.41C15.55 9.9 16 10.9 16 12c0 2.21-1.79 4-4 4s-4-1.79-4-4c0-1.86 1.28-3.41 3-3.86v2.14c-.6.35-1 .98-1 1.72 0 1.1.9 2 2 2s2-.9 2-2c0-.74-.4-1.38-1-1.72V2h-1C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10c0-2.76-1.12-5.26-2.93-7.07z"/></svg></span>
-      <span class="t"><b>Today's practice</b><span id="todaySub">…</span></span>
-      <span class="chev">›</span>
-    </button>
-    <button class="tile" id="versesTile">
-      <span class="emoji"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21,5c-1.11-0.35-2.33-0.5-3.5-0.5c-1.95,0-4.05,0.4-5.5,1.5c-1.45-1.1-3.55-1.5-5.5-1.5S2.45,4.9,1,6v14.65 c0,0.25,0.25,0.5,0.5,0.5c0.1,0,0.15-0.05,0.25-0.05C3.1,20.45,5.05,20,6.5,20c1.95,0,4.05,0.4,5.5,1.5c1.35-0.85,3.8-1.5,5.5-1.5 c1.65,0,3.35,0.3,4.75,1.05c0.1,0.05,0.15,0.05,0.25,0.05c0.25,0,0.5-0.25,0.5-0.5V6C22.4,5.55,21.75,5.25,21,5z M21,18.5 c-1.1-0.35-2.3-0.5-3.5-0.5c-1.7,0-4.15,0.65-5.5,1.5V8c1.35-0.85,3.8-1.5,5.5-1.5c1.2,0,2.4,0.15,3.5,0.5V18.5z"/><path d="M17.5,10.5c0.88,0,1.73,0.09,2.5,0.26V9.24C19.21,9.09,18.36,9,17.5,9c-1.7,0-3.24,0.29-4.5,0.83v1.66 C14.13,10.85,15.7,10.5,17.5,10.5z"/><path d="M13,12.49v1.66c1.13-0.64,2.7-0.99,4.5-0.99c0.88,0,1.73,0.09,2.5,0.26V11.9c-0.79-0.15-1.64-0.24-2.5-0.24 C15.8,11.66,14.26,11.96,13,12.49z"/><path d="M17.5,14.33c-1.7,0-3.24,0.29-4.5,0.83v1.66c1.13-0.64,2.7-0.99,4.5-0.99c0.88,0,1.73,0.09,2.5,0.26v-1.52 C19.21,14.41,18.36,14.33,17.5,14.33z"/></svg></span>
-      <span class="t"><b>My verses</b><span id="versesSub">…</span></span>
-      <span class="chev">›</span>
-    </button>
-    <button class="tile" id="addTile">
-      <span class="emoji"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M0 0h24v24H0z" fill="none"/><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg></span>
-      <span class="t"><b>Add a verse</b><span>Pick verses from BSB or WEB to memorize</span></span>
-      <span class="chev">›</span>
-    </button>
-    <button class="tile" id="browseTile">
-      <span class="emoji"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M0 0h24v24H0z" fill="none"/><path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg></span>
-      <span class="t"><b>Browse the Bible</b><span>Read any chapter in BSB or WEB</span></span>
-      <span class="chev">›</span>
-    </button>
-    <button class="tile" id="settingsTile">
-      <span class="emoji"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19.14,12.94c0.04-0.3,0.06-0.61,0.06-0.94c0-0.32-0.02-0.64-0.07-0.94l2.03-1.58c0.18-0.14,0.23-0.41,0.12-0.61 l-1.92-3.32c-0.12-0.22-0.37-0.29-0.59-0.22l-2.39,0.96c-0.5-0.38-1.03-0.7-1.62-0.94L14.4,2.81c-0.04-0.24-0.24-0.41-0.48-0.41 h-3.84c-0.24,0-0.43,0.17-0.47,0.41L9.25,5.35C8.66,5.59,8.12,5.92,7.63,6.29L5.24,5.33c-0.22-0.08-0.47,0-0.59,0.22L2.74,8.87 C2.62,9.08,2.66,9.34,2.86,9.48l2.03,1.58C4.84,11.36,4.8,11.69,4.8,12s0.02,0.64,0.07,0.94l-2.03,1.58 c-0.18,0.14-0.23,0.41-0.12,0.61l1.92,3.32c0.12,0.22,0.37,0.29,0.59,0.22l2.39-0.96c0.5,0.38,1.03,0.7,1.62,0.94l0.36,2.54 c0.05,0.24,0.24,0.41,0.48,0.41h3.84c0.24,0,0.44-0.17,0.47-0.41l0.36-2.54c0.59-0.24,1.13-0.56,1.62-0.94l2.39,0.96 c0.22,0.08,0.47,0,0.59-0.22l1.92-3.32c0.12-0.22,0.07-0.47-0.12-0.61L19.14,12.94z M12,15.6c-1.98,0-3.6-1.62-3.6-3.6 s1.62-3.6,3.6-3.6s3.6,1.62,3.6,3.6S13.98,15.6,12,15.6z"/></svg></span>
-      <span class="t"><b>Settings &amp; help</b><span>Theme, daily reminder, how it works</span></span>
-      <span class="chev">›</span>
-    </button>
-  </section>
-
-  <!-- ============ TODAY ============ -->
-  <section class="screen" id="screen-today">
-    <div class="topnav">
-      <h2>Today's practice</h2>
-    </div>
-    <div id="todayList"></div>
-  </section>
-
-  <!-- ============ MY VERSES ============ -->
-  <section class="screen" id="screen-verses">
-    <div class="topnav">
-      <h2>My verses</h2>
-      <button class="secondary topnav-add" id="versesAddBtn"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M0 0h24v24H0z" fill="none"/></svg> Add</button>
-    </div>
-    <div id="verseList"></div>
-  </section>
-
-  <!-- ============ VERSE DETAIL ============ -->
-  <section class="screen" id="screen-verse">
-    <div class="topnav">
-      <h2 id="vdTitle">Verse</h2>
-    </div>
-    <div id="vdBody"></div>
-  </section>
-
-  <!-- ============ ADD VERSE ============ -->
-  <section class="screen" id="screen-add">
-    <div class="topnav">
-      <h2>Add a verse</h2>
-    </div>
-    <div class="card">
-      <span class="field-label">Translation</span>
-      <div class="seg" id="addTransSeg" role="group" aria-label="Translation">
-        <button data-tr="bsb" class="on">BSB</button>
-        <button data-tr="web">WEB</button>
-      </div>
-      <label for="refSearch">Or jump to a reference</label>
-      <div class="field" style="display:flex;gap:8px">
-        <input type="search" id="refSearch" placeholder="e.g. John 3:16" autocomplete="off">
-        <button class="secondary" id="refSearchBtn">Go</button>
-      </div>
-      <div class="small muted" id="refSearchMsg" role="status" aria-live="polite"></div>
-      <label for="addBook">Book</label>
-      <select id="addBook"></select>
-      <label for="addChapter">Chapter</label>
-      <select id="addChapter"></select>
-      <div class="btn-row" style="margin-top:12px">
-        <button class="secondary" id="selectAllVerses">Select all</button>
-        <button class="secondary" id="clearVerses">Clear</button>
-      </div>
-      <div id="addVerseList" style="margin-top:8px;max-height:45vh;overflow:auto"></div>
-      <div class="btn-row">
-        <button id="addConfirm" disabled>Add verses to memorize</button>
-      </div>
-    </div>
-  </section>
-
-  <!-- ============ BROWSE ============ -->
-  <section class="screen" id="screen-browse">
-    <div class="topnav">
-      <h2>Browse the Bible</h2>
-    </div>
-    <div class="card">
-      <div class="seg" id="browseTransSeg" role="group" aria-label="Translation">
-        <button data-tr="bsb" class="on">BSB</button>
-        <button data-tr="web">WEB</button>
-      </div>
-      <div style="display:flex;gap:8px;margin-top:10px">
-        <select id="browseBook" style="flex:1" aria-label="Book"></select>
-        <select id="browseChapter" style="width:110px" aria-label="Chapter"></select>
-      </div>
-      <div class="btn-row">
-        <button class="secondary" id="browsePrev">‹ Previous chapter</button>
-        <button class="secondary" id="browseNext">Next chapter ›</button>
-      </div>
-    </div>
-    <div class="card">
-      <h2 id="browseHeading"></h2>
-      <div id="browseText" class="verse-text"></div>
-    </div>
-  </section>
-
-  <!-- ============ PRACTICE ============ -->
-  <section class="screen" id="screen-practice">
-    <div class="topnav">
-      <h2 id="prTitle">Practice</h2>
-    </div>
-    <div id="prBody"></div>
-  </section>
-
-  <!-- ============ SETTINGS ============ -->
-  <section class="screen" id="screen-settings">
-    <div class="topnav">
-      <h2>Settings &amp; help</h2>
-    </div>
-    <div class="card">
-      <h2>Appearance</h2>
-      <div class="seg" id="themeSeg" role="group" aria-label="Theme">
-        <button data-th="system">System</button>
-        <button data-th="light">Light</button>
-        <button data-th="dark">Dark</button>
-      </div>
-      <label class="field-label" for="textSize">Verse text size</label>
-      <div class="seg" id="textSizeSeg" role="group" aria-label="Verse text size">
-        <button data-ts="small">Small</button>
-        <button data-ts="normal">Normal</button>
-        <button data-ts="large">Large</button>
-      </div>
-    </div>
-    <div class="card">
-      <h2>Daily reminder</h2>
-      <div class="switch-row">
-        <b>Remind me every day</b>
-        <span class="switch"><input type="checkbox" id="notifToggle" aria-label="Enable daily reminders"><span class="slider"></span></span>
-      </div>
-      <div class="switch-row" id="notifTimeRow">
-        <b>Reminder time</b>
-        <input type="time" id="notifTime" value="07:00" style="flex:1;min-width:0" aria-label="Reminder time">
-      </div>
-      <p class="small muted" id="notifStatus"></p>
-      <p class="small muted">On the Android app this fires a real notification at the chosen time. In a web browser the app reminds you the next time you open it (browsers can't always wake up on their own).</p>
-    </div>
-    <div class="card">
-      <h2>Help</h2>
-      <div class="btn-row">
-        <button class="secondary" id="helpBtn">How it works</button>
-        <button class="danger" id="resetBtn">Reset all progress</button>
-      </div>
-    </div>
-    <p class="small muted center">Verse Memorizer · BSB &amp; WEB (public domain)</p>
-  </section>
-
-  <!-- ============ HELP ============ -->
-  <section class="screen" id="screen-help">
-    <div class="topnav">
-      <h2>How it works</h2>
-    </div>
-    <div class="card">
-      <div class="help-step"><span class="n">1</span><div><b>Day 1 — Read it.</b><br><span class="muted">Pick a verse and read it carefully. Tap "I've studied it" to lock in Day&nbsp;1.</span></div></div>
-      <div class="help-step"><span class="n">2</span><div><b>Day 2 — Stage 2: 10% hidden.</b><br><span class="muted">About 10% of the words become blanks. Fill them in and check — do this <b>5 rounds</b>, each round hiding a different 10%.</span></div></div>
-      <div class="help-step"><span class="n">3</span><div><b>Every day it gets harder.</b><br><span class="muted">Day 3 hides 20% (5 rounds), Day 4 hides 30%, Day 5 hides 40%… up to Day 11 where the whole verse is blank. One stage per day keeps it gentle.</span></div></div>
-      <div class="help-step"><span class="n">4</span><div><b>Finished? Keep it fresh.</b><br><span class="muted">When a verse reaches 100%, the app keeps asking you to type the whole verse once a day, alongside your verses still in progress.</span></div></div>
-      <div class="help-step"><span class="n">5</span><div><b>Multiple verses.</b><br><span class="muted">Add as many verses as you like — "Today's practice" always shows everything due, and you can browse the full Bible in both translations.</span></div></div>
-      <div class="help-step"><span class="n">6</span><div><b>Skip a day.</b><br><span class="muted">Life happens. Tap "Skip today" (on Today's practice or any verse) and everything pauses for the day. Nothing is lost — it all resumes tomorrow.</span></div></div>
-      <div class="btn-row"><button id="helpDone">Got it</button></div>
-    </div>
-  </section>
-</main>
-<div id="toast" role="status"></div>
-
+<div id="app" role="main"></div>
+<nav id="tabbar" aria-label="Main">
+  <button type="button" data-tab="today" aria-label="Today's practice">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg>
+    <span>Today</span>
+  </button>
+  <button type="button" data-tab="verses" aria-label="My verses">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M8 7.5h8M8 11.5h8M8 15.5h5"/></svg>
+    <span>Verses</span>
+  </button>
+  <button type="button" data-tab="add" class="tab-add" aria-label="Add a verse">
+    <span class="fab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"/></svg></span>
+    <span>Add</span>
+  </button>
+  <button type="button" data-tab="browse" aria-label="Browse the Bible">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.6-5-2.2-8-2.2v14.4c3 0 6 .6 8 2.2 2-1.6 5-2.2 8-2.2V3.8c-3 0-6 .6-8 2.2z"/><path d="M12 6v14.4"/></svg>
+    <span>Browse</span>
+  </button>
+  <button type="button" data-tab="settings" aria-label="Settings and help">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.2 5.2l2.1 2.1M16.7 16.7l2.1 2.1M18.8 5.2l-2.1 2.1M7.3 16.7l-2.1 2.1"/></svg>
+    <span>Settings</span>
+  </button>
+</nav>
+<div class="toastwrap" id="toastwrap" aria-live="polite"></div>
+<noscript><p style="padding:24px">Verse Memorizer needs JavaScript to run.</p></noscript>
+<script src="bible-data.js"></script>
 <script>
-const ICONS = {
-  "track_changes": "<path d=\"M19.07 4.93l-1.41 1.41C19.1 7.79 20 9.79 20 12c0 4.42-3.58 8-8 8s-8-3.58-8-8c0-4.08 3.05-7.44 7-7.93v2.02C8.16 6.57 6 9.03 6 12c0 3.31 2.69 6 6 6s6-2.69 6-6c0-1.66-.67-3.16-1.76-4.24l-1.41 1.41C15.55 9.9 16 10.9 16 12c0 2.21-1.79 4-4 4s-4-1.79-4-4c0-1.86 1.28-3.41 3-3.86v2.14c-.6.35-1 .98-1 1.72 0 1.1.9 2 2 2s2-.9 2-2c0-.74-.4-1.38-1-1.72V2h-1C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10c0-2.76-1.12-5.26-2.93-7.07z\"/>",
-  "menu_book": "<path d=\"M21,5c-1.11-0.35-2.33-0.5-3.5-0.5c-1.95,0-4.05,0.4-5.5,1.5c-1.45-1.1-3.55-1.5-5.5-1.5S2.45,4.9,1,6v14.65 c0,0.25,0.25,0.5,0.5,0.5c0.1,0,0.15-0.05,0.25-0.05C3.1,20.45,5.05,20,6.5,20c1.95,0,4.05,0.4,5.5,1.5c1.35-0.85,3.8-1.5,5.5-1.5 c1.65,0,3.35,0.3,4.75,1.05c0.1,0.05,0.15,0.05,0.25,0.05c0.25,0,0.5-0.25,0.5-0.5V6C22.4,5.55,21.75,5.25,21,5z M21,18.5 c-1.1-0.35-2.3-0.5-3.5-0.5c-1.7,0-4.15,0.65-5.5,1.5V8c1.35-0.85,3.8-1.5,5.5-1.5c1.2,0,2.4,0.15,3.5,0.5V18.5z\"/><path d=\"M17.5,10.5c0.88,0,1.73,0.09,2.5,0.26V9.24C19.21,9.09,18.36,9,17.5,9c-1.7,0-3.24,0.29-4.5,0.83v1.66 C14.13,10.85,15.7,10.5,17.5,10.5z\"/><path d=\"M13,12.49v1.66c1.13-0.64,2.7-0.99,4.5-0.99c0.88,0,1.73,0.09,2.5,0.26V11.9c-0.79-0.15-1.64-0.24-2.5-0.24 C15.8,11.66,14.26,11.96,13,12.49z\"/><path d=\"M17.5,14.33c-1.7,0-3.24,0.29-4.5,0.83v1.66c1.13-0.64,2.7-0.99,4.5-0.99c0.88,0,1.73,0.09,2.5,0.26v-1.52 C19.21,14.41,18.36,14.33,17.5,14.33z\"/>",
-  "add": "<path d=\"M0 0h24v24H0z\" fill=\"none\"/><path d=\"M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z\"/>",
-  "search": "<path d=\"M0 0h24v24H0z\" fill=\"none\"/><path d=\"M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z\"/>",
-  "settings": "<path d=\"M19.14,12.94c0.04-0.3,0.06-0.61,0.06-0.94c0-0.32-0.02-0.64-0.07-0.94l2.03-1.58c0.18-0.14,0.23-0.41,0.12-0.61 l-1.92-3.32c-0.12-0.22-0.37-0.29-0.59-0.22l-2.39,0.96c-0.5-0.38-1.03-0.7-1.62-0.94L14.4,2.81c-0.04-0.24-0.24-0.41-0.48-0.41 h-3.84c-0.24,0-0.43,0.17-0.47,0.41L9.25,5.35C8.66,5.59,8.12,5.92,7.63,6.29L5.24,5.33c-0.22-0.08-0.47,0-0.59,0.22L2.74,8.87 C2.62,9.08,2.66,9.34,2.86,9.48l2.03,1.58C4.84,11.36,4.8,11.69,4.8,12s0.02,0.64,0.07,0.94l-2.03,1.58 c-0.18,0.14-0.23,0.41-0.12,0.61l1.92,3.32c0.12,0.22,0.37,0.29,0.59,0.22l2.39-0.96c0.5,0.38,1.03,0.7,1.62,0.94l0.36,2.54 c0.05,0.24,0.24,0.41,0.48,0.41h3.84c0.24,0,0.44-0.17,0.47-0.41l0.36-2.54c0.59-0.24,1.13-0.56,1.62-0.94l2.39,0.96 c0.22,0.08,0.47,0,0.59-0.22l1.92-3.32c0.12-0.22,0.07-0.47-0.12-0.61L19.14,12.94z M12,15.6c-1.98,0-3.6-1.62-3.6-3.6 s1.62-3.6,3.6-3.6s3.6,1.62,3.6,3.6S13.98,15.6,12,15.6z\"/>",
-  "dark_mode": "<path d=\"M12,3c-4.97,0-9,4.03-9,9s4.03,9,9,9s9-4.03,9-9c0-0.46-0.04-0.92-0.1-1.36c-0.98,1.37-2.58,2.26-4.4,2.26 c-2.98,0-5.4-2.42-5.4-5.4c0-1.81,0.89-3.42,2.26-4.4C12.92,3.04,12.46,3,12,3L12,3z\"/>",
-  "light_mode": "<path d=\"M12,7c-2.76,0-5,2.24-5,5s2.24,5,5,5s5-2.24,5-5S14.76,7,12,7L12,7z M2,13l2,0c0.55,0,1-0.45,1-1s-0.45-1-1-1l-2,0 c-0.55,0-1,0.45-1,1S1.45,13,2,13z M20,13l2,0c0.55,0,1-0.45,1-1s-0.45-1-1-1l-2,0c-0.55,0-1,0.45-1,1S19.45,13,20,13z M11,2v2 c0,0.55,0.45,1,1,1s1-0.45,1-1V2c0-0.55-0.45-1-1-1S11,1.45,11,2z M11,20v2c0,0.55,0.45,1,1,1s1-0.45,1-1v-2c0-0.55-0.45-1-1-1 C11.45,19,11,19.45,11,20z M5.99,4.58c-0.39-0.39-1.03-0.39-1.41,0c-0.39,0.39-0.39,1.03,0,1.41l1.06,1.06 c0.39,0.39,1.03,0.39,1.41,0s0.39-1.03,0-1.41L5.99,4.58z M18.36,16.95c-0.39-0.39-1.03-0.39-1.41,0c-0.39,0.39-0.39,1.03,0,1.41 l1.06,1.06c0.39,0.39,1.03,0.39,1.41,0c0.39-0.39,0.39-1.03,0-1.41L18.36,16.95z M19.42,5.99c0.39-0.39,0.39-1.03,0-1.41 c-0.39-0.39-1.03-0.39-1.41,0l-1.06,1.06c-0.39,0.39-0.39,1.03,0,1.41s1.03,0.39,1.41,0L19.42,5.99z M7.05,18.36 c0.39-0.39,0.39-1.03,0-1.41c-0.39-0.39-1.03-0.39-1.41,0l-1.06,1.06c-0.39,0.39-0.39,1.03,0,1.41s1.03,0.39,1.41,0L7.05,18.36z\"/>",
-  "skip_next": "<path d=\"M0 0h24v24H0z\" fill=\"none\"/><path d=\"M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z\"/>",
-  "check_circle": "<path d=\"M0 0h24v24H0z\" fill=\"none\"/><path d=\"M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z\"/>",
-  "cancel": "<path d=\"M0 0h24v24H0z\" fill=\"none\"/><path d=\"M12 2C6.47 2 2 6.47 2 12s4.47 10 10 10 10-4.47 10-10S17.53 2 12 2zm5 13.59L15.59 17 12 13.41 8.41 17 7 15.59 10.59 12 7 8.41 8.41 7 12 10.59 15.59 7 17 8.41 13.41 12 17 15.59z\"/>",
-  "emoji_events": "<path d=\"M19,5h-2V3H7v2H5C3.9,5,3,5.9,3,7v1c0,2.55,1.92,4.63,4.39,4.94c0.63,1.5,1.98,2.63,3.61,2.96V19H7v2h10v-2h-4v-3.1 c1.63-0.33,2.98-1.46,3.61-2.96C19.08,12.63,21,10.55,21,8V7C21,5.9,20.1,5,19,5z M5,8V7h2v3.82C5.84,10.4,5,9.3,5,8z M19,8 c0,1.3-0.84,2.4-2,2.82V7h2V8z\"/>",
-  "bedtime": "<path d=\"M12.34 2.02C6.59 1.82 2 6.42 2 12c0 5.52 4.48 10 10 10 3.71 0 6.93-2.02 8.66-5.02-7.51-.25-12.09-8.43-8.32-14.96z\"/>",
-  "extension": "<path d=\"M0 0h24v24H0z\" fill=\"none\"/><path d=\"M20.5 11H19V7c0-1.1-.9-2-2-2h-4V3.5C13 2.12 11.88 1 10.5 1S8 2.12 8 3.5V5H4c-1.1 0-1.99.9-1.99 2v3.8H3.5c1.49 0 2.7 1.21 2.7 2.7s-1.21 2.7-2.7 2.7H2V20c0 1.1.9 2 2 2h3.8v-1.5c0-1.49 1.21-2.7 2.7-2.7 1.49 0 2.7 1.21 2.7 2.7V22H17c1.1 0 2-.9 2-2v-4h1.5c1.38 0 2.5-1.12 2.5-2.5S21.88 11 20.5 11z\"/>",
-  "undo": "<path d=\"M0 0h24v24H0z\" fill=\"none\"/><path d=\"M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z\"/>",
-  "edit_note": "<path d=\"M3,10h11v2H3V10z M3,8h11V6H3V8z M3,16h7v-2H3V16z M18.01,12.87l0.71-0.71c0.39-0.39,1.02-0.39,1.41,0l0.71,0.71 c0.39,0.39,0.39,1.02,0,1.41l-0.71,0.71L18.01,12.87z M17.3,13.58l-5.3,5.3V21h2.12l5.3-5.3L17.3,13.58z\"/>",
-  "star": "<path d=\"M0 0h24v24H0z\" fill=\"none\"/><path d=\"M0 0h24v24H0z\" fill=\"none\"/><path d=\"M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z\"/>",
-  "celebration": "<path d=\"M14.53,12.53l5.59-5.59c0.49-0.49,1.28-0.49,1.77,0l0.59,0.59l1.06-1.06l-0.59-0.59c-1.07-1.07-2.82-1.07-3.89,0 l-5.59,5.59L14.53,12.53z\"/><path d=\"M10.06,6.88L9.47,7.47l1.06,1.06l0.59-0.59c1.07-1.07,1.07-2.82,0-3.89l-0.59-0.59L9.47,4.53l0.59,0.59 C10.54,5.6,10.54,6.4,10.06,6.88z\"/><path d=\"M17.06,11.88l-1.59,1.59l1.06,1.06l1.59-1.59c0.49-0.49,1.28-0.49,1.77,0l1.61,1.61l1.06-1.06l-1.61-1.61 C19.87,10.81,18.13,10.81,17.06,11.88z\"/><path d=\"M15.06,5.88l-3.59,3.59l1.06,1.06l3.59-3.59c1.07-1.07,1.07-2.82,0-3.89l-1.59-1.59l-1.06,1.06l1.59,1.59 C15.54,4.6,15.54,5.4,15.06,5.88z\"/>",
-  "check": "<path d=\"M0 0h24v24H0z\" fill=\"none\"/><path d=\"M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z\"/>"
-};
+/*__APP_START__*/
+'use strict';
+/* =========================================================================
+   Verse Memorizer — behavior contract (see megaprompt).
+   Offline-first: all data embedded, all progress in localStorage.
+   ========================================================================= */
 
-function ic(name, cls) {
-  return '<svg class="' + (cls || "ic") + '" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + (ICONS[name] || "") + "</svg>";
+// ---------------------------------------------------------------- constants
+var STAGES_TOTAL = 11;
+var ROUNDS_PER_STAGE = 5;
+var STORAGE_KEY = 'vm_state_v1';
+
+// ---------------------------------------------------------------- data access
+function bibleData() {
+  var w = (typeof window !== 'undefined') ? window : {};
+  var d = w.BIBLE_DATA || {};
+  return { bsb: d.bsb || [], web: d.web || [] };
 }
-"use strict";
-/* =====================================================================
-   Verse Memorizer — single-file app. Data lives in bible-data.js
-   (window.BIBLE_DATA = { bsb: [...66 books], web: [...66 books] })
-   ===================================================================== */
-
-/* ---------- constants ---------- */
-const STAGES_TOTAL = 11;          // stage 1 = read; stages 2..10 hide 10..90%; stage 11 = 100%
-const ROUNDS_PER_STAGE = 5;
-const STORE_KEY = "vm_state_v1";
-const VERSION_LABEL = { bsb: "BSB", web: "WEB" };
-
-/* ---------- data ---------- */
-const DATA = window.BIBLE_DATA;
-const BOOKS = DATA.bsb.map((b, i) => ({ abbrev: b.abbrev, name: b.name, chapters: DATA.bsb[i].chapters.length }));
-
-function bookIndex(abbrev) { return BOOKS.findIndex(b => b.abbrev === abbrev); }
+function findBook(tr, abbrev) {
+  var d = bibleData();
+  var order = tr === 'web' ? ['web', 'bsb'] : ['bsb', 'web'];
+  for (var k = 0; k < order.length; k++) {
+    var arr = d[order[k]] || [];
+    for (var i = 0; i < arr.length; i++) if (arr[i].abbrev === abbrev) return arr[i];
+  }
+  return null; // unknown abbreviation — never throws
+}
 function verseText(tr, abbrev, chapter, verse) {
-  const b = DATA[tr][bookIndex(abbrev)];
-  const ch = b && b.chapters[chapter - 1];
-  return (ch && ch[verse - 1]) || "";
+  var b = findBook(tr, abbrev);
+  if (!b || !b.chapters) return '';
+  var chArr = b.chapters[chapter - 1];
+  if (!chArr) return '';
+  var t = chArr[verse - 1];
+  return typeof t === 'string' ? t : '';
 }
 function refLabel(tr, abbrev, chapter, verse) {
-  const b = BOOKS[bookIndex(abbrev)];           // guard: unknown abbrev must not throw
-  return (b ? b.name : abbrev) + " " + chapter + ":" + verse;
+  var b = findBook(tr, abbrev);
+  var name = b ? b.name : String(abbrev); // fall back to the abbreviation itself
+  return name + ' ' + chapter + ':' + verse;
 }
 
-/* ---------- state ---------- */
-let state = loadState();
+// ---------------------------------------------------------------- dates
+function pad2(n) { return (n < 10 ? '0' : '') + n; }
+function dateStr(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+function todayStr() { return dateStr(new Date()); }
+function tomorrowStr() { var d = new Date(); d.setDate(d.getDate() + 1); return dateStr(d); }
+
+// ---------------------------------------------------------------- state
+function defaultSettings() {
+  return { theme: 'dark', textSize: 'normal', notifEnabled: true, notifHour: 7, notifMin: 0, lastNotifiedDate: null, firstRun: true };
+}
+function defaultState() { return { verses: {}, settings: defaultSettings() }; }
+
+function verseId(tr, abbrev, chapter, verse) { return tr + ':' + abbrev + ':' + chapter + ':' + verse; }
+
+function makeVerse(tr, abbrev, chapter, verse) {
+  return {
+    id: verseId(tr, abbrev, chapter, verse),
+    translation: tr, abbrev: abbrev, chapter: chapter, verse: verse,
+    addedAt: Date.now(),
+    stage: 1, rounds: 0, stageStartDate: todayStr(), stageDoneDate: null,
+    completed: false, completedAt: null, lastReviewDate: null, skippedDate: null,
+    pool: [], used: [], poolStage: null,
+  };
+}
+
+function asDate(v) { return typeof v === 'string' ? v : null; }
+function asInt(v, lo, hi, dflt) {
+  var n = Math.round(Number(v));
+  if (!Number.isFinite(n)) return dflt;
+  return Math.min(hi, Math.max(lo, n));
+}
+function asIntArray(v) {
+  if (!Array.isArray(v)) return [];
+  var out = [];
+  for (var i = 0; i < v.length; i++) { var n = Math.round(Number(v[i])); if (Number.isFinite(n)) out.push(n); }
+  return out;
+}
+function sanitizeVerse(r) {
+  if (!r || typeof r !== 'object') return null;
+  var tr = r.translation === 'web' ? 'web' : 'bsb';
+  var abbrev = typeof r.abbrev === 'string' ? r.abbrev : '';
+  var chapter = asInt(r.chapter, 1, 999, 1);
+  var verse = asInt(r.verse, 1, 999, 1);
+  var id = (typeof r.id === 'string' && r.id) ? r.id : verseId(tr, abbrev, chapter, verse);
+  var poolStage = (r.poolStage != null && Number.isFinite(Number(r.poolStage))) ? Math.round(Number(r.poolStage)) : null;
+  return {
+    id: id, translation: tr, abbrev: abbrev, chapter: chapter, verse: verse,
+    addedAt: (r.addedAt != null && Number.isFinite(Number(r.addedAt))) ? Number(r.addedAt) : Date.now(),
+    stage: asInt(r.stage, 1, STAGES_TOTAL, 1),
+    rounds: asInt(r.rounds, 0, ROUNDS_PER_STAGE, 0),
+    stageStartDate: asDate(r.stageStartDate) || todayStr(),
+    stageDoneDate: asDate(r.stageDoneDate),
+    completed: r.completed === true,
+    completedAt: asDate(r.completedAt),
+    lastReviewDate: asDate(r.lastReviewDate),
+    skippedDate: asDate(r.skippedDate),
+    pool: asIntArray(r.pool), used: asIntArray(r.used), poolStage: poolStage,
+  };
+}
+
+var state = defaultState();
 
 function loadState() {
   try {
-    const raw = localStorage.getItem(STORE_KEY);
-    if (raw) { const s = JSON.parse(raw); if (s && s.verses) return s; }
-  } catch (e) { /* corrupted -> fresh */ }
-  return {
-    verses: {},                       // id -> {id, translation, abbrev, chapter, verse, addedAt,
-                                     //        stage, rounds, stageStartDate, stageDoneDate,
-                                     //        completed, completedAt, lastReviewDate}
-    settings: { theme: "system", textSize: "normal", notifEnabled: true, notifHour: 7, notifMin: 0, lastNotifiedDate: null, firstRun: true }
-  };
+    var raw = (typeof localStorage !== 'undefined') ? localStorage.getItem(STORAGE_KEY) : null;
+    if (!raw) return defaultState();
+    var p = JSON.parse(raw);
+    if (!p || typeof p !== 'object') return defaultState();
+    var s = defaultState();
+    if (p.verses && typeof p.verses === 'object') {
+      Object.keys(p.verses).forEach(function (k) {
+        var v = sanitizeVerse(p.verses[k]);
+        if (v) s.verses[k] = v;
+      });
+    }
+    if (p.settings && typeof p.settings === 'object') {
+      var d = s.settings, ps = p.settings;
+      if (ps.theme === 'system' || ps.theme === 'light' || ps.theme === 'dark') d.theme = ps.theme;
+      if (ps.textSize === 'small' || ps.textSize === 'normal' || ps.textSize === 'large') d.textSize = ps.textSize;
+      if (typeof ps.notifEnabled === 'boolean') d.notifEnabled = ps.notifEnabled;
+      if (ps.notifHour != null && Number.isFinite(Number(ps.notifHour))) d.notifHour = asInt(ps.notifHour, 0, 23, 7);
+      if (ps.notifMin != null && Number.isFinite(Number(ps.notifMin))) d.notifMin = asInt(ps.notifMin, 0, 59, 0);
+      if (typeof ps.lastNotifiedDate === 'string') d.lastNotifiedDate = ps.lastNotifiedDate;
+      if (typeof ps.firstRun === 'boolean') d.firstRun = ps.firstRun;
+    }
+    return s;
+  } catch (e) {
+    return defaultState(); // corrupted or missing -> start fresh
+  }
 }
+
 function saveState() {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { toast("Couldn't save — storage is full?"); }
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch (e) {
+    toast('Couldn\u2019t save \u2014 storage is full?');
+  }
 }
-function verseId(tr, abbrev, chapter, verse) { return tr + ":" + abbrev + ":" + chapter + ":" + verse; }
+function getState() { return state; }
+function setState(s) { state = s; }
 
-/* ---------- date helpers (local time) ---------- */
-function todayStr() {
-  const d = new Date();
-  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
-}
-
-/* ---------- progress logic ----------
-   stage: 1 (read) .. 11 (100% blanks). rounds: completed rounds in current stage (0..5).
-   stageStartDate: the date the current stage becomes available (day-gating).
-   stageDoneDate: date the current stage's 5 rounds were completed (one stage per day).
-   completed: finished stage 11 -> daily full-verse review.
-*/
-function stagePercent(stage) { return stage >= STAGES_TOTAL ? 1 : (stage - 1) / 10; }
-
-function tomorrowStr() {
-  const d = new Date();
-  d.setDate(d.getDate() + 1);
-  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+// ---------------------------------------------------------------- core memorization logic
+function stagePercent(stage) {
+  return stage >= STAGES_TOTAL ? 1 : (stage - 1) / (STAGES_TOTAL - 1);
 }
 
-function dueToday(v) {
-  const t = todayStr();
-  if (v.skippedDate === t) return false;          // day intentionally skipped
-  if (v.completed) return v.lastReviewDate !== t;
-  if (v.stage === 1) return true;                 // Day 1 — read & confirm
-  if (v.stageStartDate > t) return false;         // stage not unlocked yet
-  return v.rounds < ROUNDS_PER_STAGE || v.stageDoneDate !== t;
+function dueToday(v, t) {
+  t = t || todayStr();
+  if (v.skippedDate === t) return false;                       // 1. day intentionally skipped
+  if (v.completed) return v.lastReviewDate !== t;               // 2. daily review due
+  if (v.stage === 1) return true;                               // 3. Day 1 read-and-confirm
+  if (v.stageStartDate > t) return false;                       // 4. stage not unlocked yet
+  if (v.rounds < ROUNDS_PER_STAGE || v.stageDoneDate !== t) return true; // 5. unfinished
+  return false;
 }
 
-/* ---------- skip a day ----------
-   Skipping marks today as intentionally passed: the verse leaves "Today's
-   practice" until tomorrow. No progress is lost — the same stage resumes. */
-function isSkippedToday(v) { return !!v && v.skippedDate === todayStr(); }
-
-function skipVerse(id) {
-  const v = state.verses[id];
-  if (!v) return;
-  v.skippedDate = todayStr();
-  saveState();
+function lockedToday(v, t) {
+  t = t || todayStr();
+  if (v.completed) return false;                                // never locked
+  if (v.stage === 1) return false;                              // never locked
+  if (v.stageStartDate > t) return true;                        // unlocks tomorrow
+  if (v.rounds >= ROUNDS_PER_STAGE && v.stageDoneDate === t) return true; // stage complete for today
+  return false;
 }
 
-function unskipVerse(id) {
-  const v = state.verses[id];
-  if (!v) return;
-  v.skippedDate = null;
-  saveState();
+function verseProgressPct(v) {
+  if (v.completed) return 1;
+  return Math.min(1, (v.stage - 1) / (STAGES_TOTAL - 1));
 }
 
-function skipAllDue() {
-  Object.keys(state.verses).forEach(id => { if (dueToday(state.verses[id])) skipVerse(id); });
-  saveState();
-}
-
-function unskipAllSkipped() {
-  Object.values(state.verses).forEach(v => { if (v.skippedDate === todayStr()) v.skippedDate = null; });
-  saveState();
-}
-
-/* Lazily advance completed stages when a new day begins. Mutates + saves. */
-function advanceIfDue(v) {
-  const t = todayStr();
-  if (v.completed) return;
+function advanceIfDue(v, t) {
+  t = t || todayStr();
+  if (v.completed) return false;
   if (v.rounds >= ROUNDS_PER_STAGE && v.stageDoneDate && v.stageDoneDate < t) {
     if (v.stage >= STAGES_TOTAL) {
       v.completed = true;
@@ -638,1103 +561,1443 @@ function advanceIfDue(v) {
       v.stageStartDate = t;
       v.stageDoneDate = null;
     }
-    v.pool = null; v.used = null; v.poolStage = null;  // fresh plan for the new stage
-    saveState();
+    v.pool = []; v.used = []; v.poolStage = null; // fresh plan for the new stage
+    return true;
   }
+  return false;
 }
 
-function lockedToday(v) {
-  const t = todayStr();
-  if (v.completed || v.stage === 1) return false;
-  if (v.stageStartDate > t) return true;                        // unlocks tomorrow
-  return v.rounds >= ROUNDS_PER_STAGE && v.stageDoneDate === t; // stage finished today
-}
-
-function verseProgressPct(v) {
-  if (v.completed) return 1;
-  return Math.min(1, (v.stage - 1) / (STAGES_TOTAL - 1));
-}
-
-function statusLabel(v) {
-  const t = todayStr();
-  if (isSkippedToday(v)) return "Skipped today — back tomorrow";
-  if (v.completed) return "Memorized" + (v.lastReviewDate === t ? " — reviewed today" : " — daily review due");
-  if (v.stage === 1) return "Day 1 — read the verse";
-  const pct = Math.round(stagePercent(v.stage) * 100);
-  if (v.stageStartDate > t) return "Stage " + v.stage + " · " + pct + "% hidden · unlocks tomorrow";
+function statusLabel(v, t) {
+  t = t || todayStr();
+  if (v.skippedDate === t) return 'Skipped today \u2014 back tomorrow';
+  if (v.completed) return v.lastReviewDate === t ? 'Memorized \u2014 reviewed today' : 'Memorized \u2014 daily review due';
+  if (v.stage === 1) return 'Day 1 \u2014 read the verse';
+  var pct = Math.round(stagePercent(v.stage) * 100);
+  if (v.stageStartDate > t) return 'Stage ' + v.stage + ' \u00b7 ' + pct + '% hidden \u00b7 unlocks tomorrow';
   if (v.rounds >= ROUNDS_PER_STAGE && v.stageDoneDate === t) {
     return v.stage >= STAGES_TOTAL
-      ? "Verse complete — daily review starts tomorrow"
-      : "Stage " + v.stage + " complete — next stage unlocks tomorrow";
+      ? 'Verse complete \u2014 daily review starts tomorrow'
+      : 'Stage ' + v.stage + ' complete \u2014 next stage unlocks tomorrow';
   }
-  return "Stage " + v.stage + " · " + pct + "% hidden · round " + (v.rounds + 1) + "/" + ROUNDS_PER_STAGE;
+  var round = Math.min(v.rounds + 1, ROUNDS_PER_STAGE);
+  return 'Stage ' + v.stage + ' \u00b7 ' + pct + '% hidden \u00b7 round ' + round + '/5';
 }
 
-/* ---------- tokenization for blanks ---------- */
-/* Split verse into tokens; each token -> { core, pre, post }.
-   core = the memorizable word (letters/digits/apostrophes/hyphens, unicode aware).
-   pre/post = attached punctuation that stays visible. */
-function tokenize(text) {
-  return text.split(/\s+/).filter(Boolean).map(tok => {
-    const m = tok.match(/^([^A-Za-z0-9À-ɏ]*)(.*?)([^A-Za-z0-9À-ɏ]*)$/u);
-    let pre = "", core = "", post = "";
-    if (m) { pre = m[1]; core = m[2]; post = m[3]; }
-    return { core, pre, post };
-  });
-}
+// ---------------------------------------------------------------- tokenizer & normalization
+var WORD_SRC = "[\\p{L}\\p{M}\\p{N}]+(?:['\u2019\u02BC\\-][\\p{L}\\p{M}\\p{N}]+)*";
+
 function normalizeWord(s) {
-  return String(s).toLowerCase()
-    .replace(/[‘’ʼ]/g, "'")
-    .replace(/[«»“”]/g, '"')
-    .replace(/[–—]/g, "-")
-    .replace(/\s+/g, " ")
+  return String(s)
+    .toLowerCase()
+    .replace(/[\u2018\u2019\u02BC]/g, "'")
+    .replace(/[\u00AB\u00BB\u201C\u201D]/g, '"')
+    .replace(/[\u2013\u2014]/g, '-')
+    .replace(/\s+/g, ' ')
     .trim();
 }
 
-/* ---------- practice engine ----------
-   The round plan (which words each round hides) is persisted per verse and
-   per stage, so "each round hides a different set" also holds when the app is
-   closed between rounds. Extra practice never consumes the plan. */
-let practice = null;
-
-function startPractice(id, opts) {
-  let v = state.verses[id];
-  if (!v) return;
-  advanceIfDue(v);
-  v = state.verses[id];
-  if (v.stage === 1) { startDay1(id); return; }   // Day 1 is read-and-confirm only
-  const text = verseText(v.translation, v.abbrev, v.chapter, v.verse);
-  if (!text) { toast("No text available for this verse in this translation."); return; }
-  const tokens = tokenize(text);
-  practice = {
-    id,
-    mode: v.completed ? "review" : "stage",
-    extra: !!(opts && opts.extra),          // free practice that doesn't count
-    tokens,
-    hideable: tokens.map((t, i) => t.core ? i : -1).filter(i => i >= 0),
-    pool: [],                                // remaining order of indices to hide
-    used: new Set(),                         // indices hidden in earlier rounds of this stage
-    hidden: new Set(),
-    inputs: {},                              // index -> input element
-    checked: false,
-    roundDone: false
-  };
-  // completed-verse daily review hides everything
-  if (practice.mode === "review") {
-    practice.hidden = new Set(practice.hideable);
-  } else {
-    initStagePool(v);
-    drawRound();
-  }
-  showScreen("practice");
-  renderPractice();
-  if (practice.hideable.length === 0) finishRound(true); // no words to hide (degenerate verse)
+function tokenize(text) {
+  return String(text).split(/\s+/).filter(Boolean).map(function (tok) {
+    var re = new RegExp(WORD_SRC, 'u');
+    var m = re.exec(tok);
+    if (!m) return { core: '', pre: tok, post: '', hideable: false };
+    var start = m.index;
+    var core = m[0];
+    return {
+      core: core,
+      pre: tok.slice(0, start),
+      post: tok.slice(start + core.length),
+      hideable: core.length > 0,
+    };
+  });
 }
 
-function initStagePool(v) {
-  const p = practice;
-  const valid = i => p.hideable.indexOf(i) >= 0;
-  if (Array.isArray(v.used)) v.used.forEach(i => { if (valid(i)) p.used.add(i); });
-  if (v.poolStage === v.stage && Array.isArray(v.pool) && v.pool.every(valid)) {
-    p.pool = v.pool.slice();                 // continue the saved plan
-  } else {
-    refillPool();
-    v.poolStage = v.stage;
-  }
-  persistStagePool();
+// ---------------------------------------------------------------- round plan (\u00a74.2)
+function hideableIndices(v) {
+  var text = verseText(v.translation, v.abbrev, v.chapter, v.verse);
+  var out = [];
+  var toks = tokenize(text);
+  for (var i = 0; i < toks.length; i++) if (toks[i].hideable) out.push(i);
+  return out;
 }
 
-function persistStagePool() {
-  const p = practice;
-  if (!p || p.mode !== "stage" || p.extra) return;
-  const v = state.verses[p.id];
-  if (!v) return;
-  v.pool = p.pool.slice();
-  v.used = Array.from(p.used);
-  v.poolStage = v.stage;
-  saveState();
-}
-
-function shuffle(a) {
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
+function shuffle(arr) {
+  var a = arr.slice();
+  for (var i = a.length - 1; i > 0; i--) {
+    var j = Math.floor(Math.random() * (i + 1));
+    var tmp = a[i]; a[i] = a[j]; a[j] = tmp;
   }
   return a;
 }
 
-/* Refill when the pool runs dry. Words already hidden in THIS round are never
-   re-offered (so every round hides exactly its advertised share); words hidden
-   in earlier rounds are only re-offered when nothing unused remains. */
-function refillPool() {
-  const p = practice;
-  const unused = shuffle(p.hideable.filter(i => !p.used.has(i) && !p.hidden.has(i)));
-  const rest = shuffle(p.hideable.filter(i => p.used.has(i) && !p.hidden.has(i)));
-  p.pool = unused.concat(rest);
-}
-
-function drawRound() {
-  const v = state.verses[practice.id];
-  const pct = practice.mode === "review" ? 1 : stagePercent(v.stage);
-  const want = Math.max(1, Math.ceil(pct * practice.hideable.length));
-  practice.hidden = new Set();
-  let need = want;
-  while (need > 0) {
-    if (practice.pool.length === 0) refillPool();
-    if (practice.pool.length === 0) break;   // defensive: nothing left to hide
-    const idx = practice.pool.pop();
-    practice.hidden.add(idx);
-    practice.used.add(idx);
-    need--;
+// Continue the saved plan when it belongs to the current stage and its indices
+// are still valid; otherwise refill (unused first, then previously used).
+function ensurePlan(v) {
+  var all = hideableIndices(v);
+  if (v.poolStage === v.stage && Array.isArray(v.pool) && v.pool.length > 0 &&
+      v.pool.every(function (i) { return all.indexOf(i) !== -1; })) {
+    return; // continue the saved plan
   }
-  practice.inputs = {};
-  practice.checked = false;
-  practice.roundDone = false;
-  persistStagePool();
+  var used = (Array.isArray(v.used) ? v.used : []).filter(function (i) { return all.indexOf(i) !== -1; });
+  var unused = all.filter(function (i) { return used.indexOf(i) === -1; });
+  v.pool = shuffle(unused.concat(used));
+  v.poolStage = v.stage;
 }
 
-/* ---------- rendering ---------- */
-const screens = ["welcome", "home", "today", "verses", "verse", "add", "browse", "practice", "settings", "help"];
-let currentScreen = "home";
-const navStack = [];
-
-/* Leaving an unfinished stage round discards those answers — every exit path
-   (system back, Leave practice, Back) must ask first, exactly once. */
-function practiceHasUnsavedAnswers() {
-  const p = practice;
-  return !!(currentScreen === "practice" && p && p.mode === "stage" && !p.extra &&
-            !p.roundDone && Object.keys(p.inputs).some(k => p.inputs[k].value.trim()));
-}
-function confirmLeavePractice() {
-  if (!practiceHasUnsavedAnswers()) return true;
-  return confirm("Leave practice? Your answers for this round will be lost.");
-}
-
-/* Each navigation also pushes a browser history entry, so the Android system
-   back button walks the app's own screen stack via window.__vmSystemBack. */
-function showScreen(name, push) {
-  if (push !== false && currentScreen && currentScreen !== name) {
-    navStack.push(currentScreen);
-    try { history.pushState({ vm: navStack.length }, ""); } catch (e) { /* older WebViews */ }
+// Draw the hidden-word indices for one round. persist=false leaves the record untouched.
+function drawRound(v, opts) {
+  var persist = !(opts && opts.persist === false);
+  var all = hideableIndices(v);
+  if (!all.length) return []; // degenerate verse
+  ensurePlan(v);
+  var want = Math.max(1, Math.ceil(stagePercent(v.stage) * all.length));
+  if (v.pool.length < want) {
+    var inPool = {}; v.pool.forEach(function (i) { inPool[i] = true; });
+    var inUsed = {}; (v.used || []).forEach(function (i) { inUsed[i] = true; });
+    var unused = all.filter(function (i) { return !inPool[i] && !inUsed[i]; });
+    v.pool = v.pool.concat(shuffle(unused));
   }
-  renderScreen(name);
+  var hidden = v.pool.splice(0, Math.min(want, v.pool.length));
+  if (persist) saveState();
+  return hidden;
 }
-function renderScreen(name) {
-  currentScreen = name;
-  screens.forEach(s => {
-    const el = document.getElementById("screen-" + s);
-    if (el) el.classList.toggle("active", s === name);
-  });
-  if (name === "home") renderHome();
-  if (name === "today") renderToday();
-  if (name === "verses") renderVerseList();
-  if (name === "settings") renderSettings();
-  window.scrollTo(0, 0);
-  const h2 = document.querySelector("#screen-" + name + " h2");
-  if (h2) { h2.setAttribute("tabindex", "-1"); h2.focus({ preventScroll: true }); }
+
+// Extra practice never consumes or modifies the persisted plan.
+function drawExtraRound(v) {
+  var all = hideableIndices(v);
+  if (!all.length) return [];
+  var want = Math.max(1, Math.ceil(stagePercent(v.stage) * all.length));
+  return shuffle(all).slice(0, want);
+}
+
+// Daily review hides every memorizable word.
+function reviewHidden(v) { return hideableIndices(v); }
+
+// ---------------------------------------------------------------- reference search (\u00a75.1)
+function normalizeRefToken(s) { return String(s).toLowerCase().replace(/[^a-z0-9]/g, ''); }
+
+function parseReference(input) {
+  var raw = String(input == null ? '' : input).trim().replace(/[.,;!?]+$/, '');
+  if (!raw) return { error: 'Type a reference like \u201cJohn 3:16\u201d.' };
+  // "john 3 16" -> "john 3:16" (join separated chapter/verse numbers)
+  var cleaned = raw.replace(/\s+/g, ' ').replace(/(\d+)\s+(\d+)(?!\d)/g, '$1:$2');
+  var m = cleaned.match(/^(.*?)\s*(\d+(?::\s*(\d+)(?:\s*[\u2013\u2014-]\s*(\d+))?)?)\s*$/);
+  if (!m || !m[1] || !m[1].trim()) return { error: 'Couldn\u2019t read that reference. Try \u201cJohn 3:16\u201d or \u201cPsalm 23\u201d.' };
+  var bookToken = m[1].trim();
+  var nt = normalizeRefToken(bookToken);
+  if (!nt) return { error: 'Couldn\u2019t read that reference. Try \u201cJohn 3:16\u201d or \u201cPsalm 23\u201d.' };
+  var books = bibleData().bsb;
+  var exact = [], prefix = [];
+  for (var i = 0; i < books.length; i++) {
+    var an = normalizeRefToken(books[i].name), aa = normalizeRefToken(books[i].abbrev);
+    if (an === nt || aa === nt) exact.push(i);
+    else if (an.indexOf(nt) === 0 || aa.indexOf(nt) === 0) prefix.push(i);
+  }
+  var matches = exact.length ? exact : prefix;
+  if (!matches.length) return { error: 'No book matching \u201c' + bookToken + '\u201d.' };
+  if (matches.length > 1) return { error: '\u201c' + bookToken + '\u201d matches several books \u2014 try a more specific name.' };
+  var book = books[matches[0]];
+  var nums = m[2];
+  var parts = nums.split(':');
+  var chapter = parseInt(parts[0], 10);
+  if (!Number.isFinite(chapter) || chapter < 1 || chapter > book.chapters.length) {
+    return { error: 'No chapter ' + chapter + ' in ' + book.name + '.' };
+  }
+  var chLen = book.chapters[chapter - 1].length;
+  if (parts.length === 1) {
+    var all = [];
+    for (var v = 1; v <= chLen; v++) all.push(v);
+    return { abbrev: book.abbrev, chapter: chapter, verses: all, chapterOnly: true };
+  }
+  var v1 = parseInt(m[3], 10);
+  if (!Number.isFinite(v1) || v1 < 1) return { error: 'Invalid verse number.' };
+  if (v1 > chLen) return { error: 'No verse ' + v1 + ' in ' + book.name + ' ' + chapter + '.' };
+  var v2 = m[4] != null ? parseInt(m[4], 10) : v1;
+  if (!Number.isFinite(v2) || v2 < v1) return { error: 'That verse range is backwards.' };
+  if (v2 > chLen) return { error: 'No verse ' + v2 + ' in ' + book.name + ' ' + chapter + '.' };
+  var verses = [];
+  for (var vv = v1; vv <= v2; vv++) verses.push(vv);
+  return { abbrev: book.abbrev, chapter: chapter, verses: verses };
+}
+
+// ========================================================================= UI layer
+function esc(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function $(root, sel) {
+  var r = (typeof root === 'string') ? document.querySelector(root) : root;
+  return r ? r.querySelector(sel) : null;
+}
+function $all(root, sel) { return Array.prototype.slice.call(root.querySelectorAll(sel)); }
+
+function toast(msg) {
+  try {
+    var wrap = document.getElementById('toastwrap');
+    if (!wrap) return;
+    var t = document.createElement('div');
+    t.className = 'toast';
+    t.textContent = msg;
+    wrap.appendChild(t);
+    setTimeout(function () { if (t.parentNode) t.parentNode.removeChild(t); }, 2600);
+  } catch (e) { /* toast is best-effort */ }
+}
+
+function confirmModal(title, body, confirmLabel, onConfirm) {
+  try {
+    var overlay = document.createElement('div');
+    overlay.className = 'modal-overlay';
+    var modal = document.createElement('div');
+    modal.className = 'modal';
+    modal.setAttribute('role', 'dialog');
+    modal.innerHTML =
+      '<h2>' + esc(title) + '</h2>' +
+      '<div class="m-body">' + esc(body) + '</div>' +
+      '<div class="btn-row">' +
+      '<button type="button" class="btn btn-ghost" data-a="no">Cancel</button>' +
+      '<button type="button" class="btn btn-primary" data-a="yes">' + esc(confirmLabel) + '</button>' +
+      '</div>';
+    overlay.appendChild(modal);
+    document.body.appendChild(overlay);
+    function close() { if (overlay.parentNode) overlay.parentNode.removeChild(overlay); }
+    var yes = modal.querySelector('button[data-a="yes"]');
+    var no = modal.querySelector('button[data-a="no"]');
+    if (no) no.addEventListener('click', close);
+    if (yes) yes.addEventListener('click', function () { close(); onConfirm(); });
+    try { if (yes) yes.focus(); } catch (e) {}
+    overlay.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') close(); });
+  } catch (e) {
+    // Extremely defensive fallback: just do it.
+    onConfirm();
+  }
+}
+
+// ---------------------------------------------------------------- navigation stack (\u00a79)
+var navStack = [];
+var allowPop = false;
+var session = null;          // active practice session
+var addScreenState = { tr: 'bsb', bookIndex: 0, chapter: 1, checked: {}, searchMsg: null };
+var browseState = { tr: 'bsb', bookIndex: 0, chapter: 1 };
+
+function navigate(screen, params) {
+  navStack.push({ screen: screen, params: params || {} });
+  try { if (typeof history !== 'undefined' && history.pushState) history.pushState({ d: navStack.length }, ''); } catch (e) {}
+  render();
+}
+function popNow() {
+  if (navStack.length > 1) { navStack.pop(); render(); }
 }
 function goBack() {
-  if (navStack.length && history.state && history.state.vm) {
-    window.__vmBackPending = true;
-    history.back();                       // popstate below performs the navigation
+  if (navStack.length <= 1) return;
+  var top = navStack[navStack.length - 1];
+  if (top && top.screen === 'practice' && sessionUnsaved()) {
+    confirmModal('Leave practice?', 'Your current round\u2019s answers will be discarded. Your stage progress is kept.', 'Leave practice', function () {
+      allowPop = true;
+      goBack();
+    });
     return;
   }
-  renderScreen(navStack.length ? navStack.pop() : "home");
+  try {
+    if (typeof history !== 'undefined' && history.back) { history.back(); }
+    else popNow();
+  } catch (e) { popNow(); }
 }
-window.addEventListener("popstate", () => {
-  window.__vmBackPending = false;
-  renderScreen(navStack.length ? navStack.pop() : "home");
-});
-/* Android system back: the page's nav stack is the source of truth.
-   WebView.canGoBack() does not see same-document pushState entries, so the
-   native shell asks this instead of trusting canGoBack(). */
+// Used by the Android shell's system back button: pop one in-app screen.
+// Returns false when nothing is left to pop, so the native side can exit.
 window.__vmSystemBack = function () {
-  if (!navStack.length) return false;     // nothing in-app to pop -> let the OS exit
-  if (!confirmLeavePractice()) return true;  // user cancelled -> already handled
-  if (!window.__vmBackPending) {          // swallow rapid double-presses
-    window.__vmBackPending = true;
-    history.back();
-  }
-  return true;
+  try {
+    if (navStack.length <= 1) return false;
+    goBack();
+    return true;
+  } catch (e) { return false; }
 };
-document.querySelectorAll("[data-back]").forEach(b => b.addEventListener("click", () => {
-  if (!confirmLeavePractice()) return;
-  goBack();
-}));
-
-function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
-
-let toastTimer = null;
-function toast(msg) {
-  const t = document.getElementById("toast");
-  t.textContent = msg;
-  t.classList.add("show");
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
+function sessionUnsaved() {
+  if (!session || session.mode !== 'stage') return false;
+  if (session.roundDone) return false;
+  for (var i = 0; i < session.inputs.length; i++) {
+    var v = session.inputs[i];
+    if (v && v.value && String(v.value).trim()) return true;
+  }
+  return false;
+}
+if (typeof window !== 'undefined' && window.addEventListener) {
+  window.addEventListener('popstate', function () {
+    if (navStack.length <= 1) return;
+    if (allowPop) { allowPop = false; popNow(); return; }
+    var top = navStack[navStack.length - 1];
+    if (top && top.screen === 'practice' && sessionUnsaved()) {
+      // Browser back on a practice screen with unsaved answers: ask exactly once.
+      try { if (history.pushState) history.pushState({ d: navStack.length }, ''); } catch (e) {}
+      confirmModal('Leave practice?', 'Your current round\u2019s answers will be discarded. Your stage progress is kept.', 'Leave practice', function () {
+        allowPop = true;
+        goBack();
+      });
+      return;
+    }
+    popNow();
+  });
 }
 
-function renderHome() {
-  const ids = Object.keys(state.verses);
-  advanceAll();
-  const due = ids.filter(id => dueToday(state.verses[id]));
-  const skipped = ids.filter(id => isSkippedToday(state.verses[id])).length;
-  const done = ids.filter(id => state.verses[id].completed).length;
-  document.getElementById("todaySub").innerHTML =
-    ids.length === 0 ? "No verses yet — add one to begin"
-      : due.length === 0
-        ? (skipped > 0 ? "Day skipped — tap to undo" : "All done for today! " + ic("celebration") + " (" + done + " memorized)")
-        : due.length + " verse" + (due.length > 1 ? "s" : "") + " ready · " + done + " memorized";
-  document.getElementById("versesSub").textContent =
-    ids.length === 0 ? "Empty — tap to add your first verse"
-      : ids.length + " verse" + (ids.length > 1 ? "s" : "") + " · " + done + " memorized";
+// ---------------------------------------------------------------- theming
+// Native Android shell bridge — present only inside the APK's WebView.
+function androidBridge() {
+  try { return (typeof window !== 'undefined' && window.AndroidBridge) ? window.AndroidBridge : null; }
+  catch (e) { return null; }
 }
-function advanceAll() {
-  let changed = false;
-  Object.values(state.verses).forEach(v => {
-    const before = v.stage + "/" + v.rounds + "/" + v.completed;
-    advanceIfDue(v);
-    if (before !== v.stage + "/" + v.rounds + "/" + v.completed) changed = true;
+function androidSync() {
+  var b = androidBridge();
+  if (!b) return;
+  try {
+    var s2 = state.settings;
+    b.setReminder(!!s2.notifEnabled, s2.notifHour | 0, s2.notifMin | 0);
+  } catch (e) {}
+  try {
+    b.setStatusBarColor(document.documentElement.getAttribute('data-theme') === 'dark');
+  } catch (e) {}
+}
+var darkMq = null;
+function applyTheme() {
+  try {
+    var s = state.settings;
+    var mode = s.theme;
+    if (mode === 'system') {
+      mode = (darkMq && darkMq.matches) ? 'dark' : 'light';
+    }
+    var root = document.documentElement;
+    root.setAttribute('data-theme', mode);
+    root.setAttribute('data-textsize', s.textSize);
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', mode === 'dark' ? '#0e1116' : '#f4f1e8');
+    androidSync();
+  } catch (e) {}
+}
+function watchSystemTheme() {
+  try {
+    if (!window.matchMedia) return;
+    darkMq = window.matchMedia('(prefers-color-scheme: dark)');
+    var onChange = function () {
+      applyTheme();
+      var top = navStack[navStack.length - 1];
+      if (top && top.screen === 'settings') render();
+    };
+    if (darkMq.addEventListener) darkMq.addEventListener('change', onChange);
+    else if (darkMq.addListener) darkMq.addListener(onChange); // older browsers
+  } catch (e) {}
+}
+
+// ---------------------------------------------------------------- shared UI bits
+function topbar(title, showBack) {
+  return '<div class="topbar">' +
+    (showBack !== false ? '<button type="button" class="iconbtn" data-act="back" aria-label="Back">\u2039</button>' : '') +
+    '<h1 tabindex="-1">' + esc(title) + '</h1></div>';
+}
+function progressLine(pct) {
+  return '<div class="progressline"><span class="pct">' + Math.round(pct * 100) + '%</span>' +
+    '<span class="bar"><i style="width:' + Math.round(pct * 100) + '%"></i></span></div>';
+}
+function verseEntryHtml(v, t) {
+  var badge = esc(v.translation.toUpperCase()) + (v.completed ? ' \u00b7 done' : '');
+  return '<span class="ref">' + esc(refLabel(v.translation, v.abbrev, v.chapter, v.verse)) +
+    ' <span class="badge' + (v.completed ? ' done' : '') + '">' + badge + '</span></span>' +
+    '<span class="status">' + esc(statusLabel(v, t)) + '</span>' +
+    progressLine(verseProgressPct(v));
+}
+function practiceTarget(v) {
+  if (v.completed) return 'review';
+  return 'stage'; // stage 1 handled inside the practice view
+}
+
+// ---------------------------------------------------------------- home
+function computeHomeSummary() {
+  var t = todayStr();
+  var changed = false;
+  var ids = Object.keys(state.verses);
+  for (var i = 0; i < ids.length; i++) {
+    if (advanceIfDue(state.verses[ids[i]], t)) changed = true;
+  }
+  if (changed) saveState();
+  var due = 0, skipped = 0, completed = 0, total = ids.length;
+  for (var j = 0; j < ids.length; j++) {
+    var v = state.verses[ids[j]];
+    if (v.completed) completed++;
+    if (v.skippedDate === t) skipped++;
+    if (dueToday(v, t)) due++;
+  }
+  return { due: due, skipped: skipped, completed: completed, total: total };
+}
+
+function viewHome() {
+  var s = computeHomeSummary();
+  var node = document.createElement('section');
+  node.className = 'screen';
+  var featureBody;
+  if (s.total === 0) featureBody = '<span class="t-label">No verses yet \u2014 add your first verse to begin Day 1.</span>';
+  else if (s.due > 0) featureBody = '<span class="t-big">' + s.due + '</span><span class="t-label">' + (s.due === 1 ? 'verse ready today' : 'verses ready today') + ' \u00b7 ' + s.completed + ' memorized</span>';
+  else if (s.skipped > 0) featureBody = '<span class="t-big">\u2014</span><span class="t-label">Day skipped \u2014 tap to undo</span>';
+  else featureBody = '<span class="t-big">\u2713</span><span class="t-label">All done for today \u2014 see you tomorrow</span>';
+  var versesTile = s.total > 0
+    ? '<button type="button" class="tile" data-go="verses"><span class="t-title">My verses<span class="t-count">' + s.total + '</span></span><span class="t-sub">' + s.total + (s.total === 1 ? ' verse' : ' verses') + ' \u00b7 ' + s.completed + ' memorized</span></button>'
+    : '<button type="button" class="tile" data-go="verses"><span class="t-title">My verses</span><span class="t-sub">Build your memorization list</span></button>';
+  node.innerHTML =
+    '<div class="brandline"><span class="brandmark">\u2726</span><h1 tabindex="-1">Verse Memorizer</h1></div>' +
+    '<p class="tagline">Gentle daily spaced repetition \u00b7 BSB &amp; WEB \u00b7 works offline</p>' +
+    '<div class="dash">' +
+      '<div class="col">' +
+        '<button type="button" class="tile tile-feature" data-go="today">' +
+          '<span class="t-title">Today\u2019s practice</span>' + featureBody + '</button>' +
+        versesTile +
+      '</div>' +
+      '<div class="col">' +
+        '<div class="btn-row">' +
+          '<button type="button" class="btn btn-primary" data-go="add">+ Add a verse</button>' +
+          '<button type="button" class="btn" data-go="browse">Browse the Bible</button>' +
+        '</div>' +
+        '<button type="button" class="tile" data-go="settings"><span class="t-title">Settings &amp; help</span><span class="t-sub">Theme, daily reminder, reset</span></button>' +
+      '</div>' +
+    '</div>';
+  $all(node, '[data-go]').forEach(function (b) {
+    b.addEventListener('click', function () { navigate(b.getAttribute('data-go')); });
+  });
+  return node;
+}
+
+// ---------------------------------------------------------------- welcome (first run)
+function viewWelcome() {
+  var node = document.createElement('section');
+  node.className = 'screen';
+  node.innerHTML =
+    '<div style="text-align:center;padding:34px 6px 10px">' +
+    '<span class="brandmark" style="margin:0 auto 14px;width:56px;height:56px;font-size:1.7rem;border-radius:16px">\u2766</span>' +
+    '<h1 tabindex="-1" style="font-size:1.9rem">Verse Memorizer</h1>' +
+    '<p class="muted" style="margin-top:6px">Memorize Scripture, one gentle day at a time.</p></div>' +
+    '<div class="card" style="text-align:center">' +
+    '<p class="verse-text" style="font-size:1.2rem">\u201cYour word is a lamp to my feet and a light to my path.\u201d</p>' +
+    '<p class="muted small" style="margin-top:8px">Psalm 119:105</p></div>' +
+    '<div class="card">' +
+    '<h2>How it works</h2>' +
+    '<p class="small muted">Add verses from the full Bible (BSB or WEB). Each verse gets an 11-day plan: day 1 you read it; days 2\u201311 you fill in blanks, hiding a little more each day, 5 short rounds per day. After day 11, you review the whole verse once a day. One stage per day \u2014 sleep does the memorizing.</p></div>' +
+    '<button type="button" class="btn btn-primary btn-block" data-act="start">Start memorizing</button>' +
+    '<button type="button" class="btn btn-ghost btn-block" data-act="how" style="margin-top:10px">How it works</button>';
+  var start = node.querySelector('[data-act="start"]');
+  var how = node.querySelector('[data-act="how"]');
+  if (start) start.addEventListener('click', function () {
+    state.settings.firstRun = false;
+    saveState();
+    navStack = [{ screen: 'home', params: {} }];
+    try { if (history.replaceState) history.replaceState({ d: 1 }, ''); } catch (e) {}
+    render();
+  });
+  if (how) how.addEventListener('click', function () { navigate('help'); });
+  return node;
+}
+
+// ---------------------------------------------------------------- today's practice
+function viewToday() {
+  var t = todayStr();
+  var ids = Object.keys(state.verses);
+  var dueIds = [], skippedIds = [], lockedIds = [];
+  var changed = false;
+  ids.forEach(function (id) {
+    var v = state.verses[id];
+    if (advanceIfDue(v, t)) changed = true;
+    if (v.skippedDate === t) skippedIds.push(id);
+    else if (dueToday(v, t)) dueIds.push(id);
+    else if (!v.completed && lockedToday(v, t)) lockedIds.push(id);
   });
   if (changed) saveState();
-}
 
-function renderToday() {
-  advanceAll();
-  const box = document.getElementById("todayList");
-  const ids = Object.keys(state.verses);
-  const due = ids.filter(id => dueToday(state.verses[id]));
-  const skipped = ids.filter(id => isSkippedToday(state.verses[id]));
+  var node = document.createElement('section');
+  node.className = 'screen';
+  var html = topbar('Today\u2019s practice', true);
+
   if (ids.length === 0) {
-    box.innerHTML = '<div class="card center"><div class="big-emoji"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21,5c-1.11-0.35-2.33-0.5-3.5-0.5c-1.95,0-4.05,0.4-5.5,1.5c-1.45-1.1-3.55-1.5-5.5-1.5S2.45,4.9,1,6v14.65 c0,0.25,0.25,0.5,0.5,0.5c0.1,0,0.15-0.05,0.25-0.05C3.1,20.45,5.05,20,6.5,20c1.95,0,4.05,0.4,5.5,1.5c1.35-0.85,3.8-1.5,5.5-1.5 c1.65,0,3.35,0.3,4.75,1.05c0.1,0.05,0.15,0.05,0.25,0.05c0.25,0,0.5-0.25,0.5-0.5V6C22.4,5.55,21.75,5.25,21,5z M21,18.5 c-1.1-0.35-2.3-0.5-3.5-0.5c-1.7,0-4.15,0.65-5.5,1.5V8c1.35-0.85,3.8-1.5,5.5-1.5c1.2,0,2.4,0.15,3.5,0.5V18.5z"/><path d="M17.5,10.5c0.88,0,1.73,0.09,2.5,0.26V9.24C19.21,9.09,18.36,9,17.5,9c-1.7,0-3.24,0.29-4.5,0.83v1.66 C14.13,10.85,15.7,10.5,17.5,10.5z"/><path d="M13,12.49v1.66c1.13-0.64,2.7-0.99,4.5-0.99c0.88,0,1.73,0.09,2.5,0.26V11.9c-0.79-0.15-1.64-0.24-2.5-0.24 C15.8,11.66,14.26,11.96,13,12.49z"/><path d="M17.5,14.33c-1.7,0-3.24,0.29-4.5,0.83v1.66c1.13-0.64,2.7-0.99,4.5-0.99c0.88,0,1.73,0.09,2.5,0.26v-1.52 C19.21,14.41,18.36,14.33,17.5,14.33z"/></svg></div><p>No verses yet.</p><button id="todayAdd">Add your first verse</button></div>';
-    document.getElementById("todayAdd").onclick = () => openAdd();
-    return;
-  }
-  if (due.length === 0) {
-    if (skipped.length > 0) {
-      box.innerHTML = '<div class="card center"><div class="big-emoji"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M0 0h24v24H0z" fill="none"/><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></div><h2>Day skipped</h2>' +
-        '<p>You skipped today. Nothing is lost — your verses resume tomorrow.</p>' +
-        '<div class="btn-row" style="justify-content:center"><button id="undoSkip">' + ic("undo") + ' Undo skip</button></div></div>';
-      document.getElementById("undoSkip").onclick = () => { unskipAllSkipped(); renderToday(); };
+    html += '<div class="empty"><div class="big">No verses yet</div>' +
+      '<p>Add your first verse and Day 1 begins today.</p>' +
+      '<button type="button" class="btn btn-primary" data-act="add" style="margin-top:14px">Add your first verse</button></div>';
+  } else if (dueIds.length === 0) {
+    if (skippedIds.length > 0) {
+      html += '<div class="card"><h2>Day skipped</h2>' +
+        '<p class="small muted">Nothing is lost \u2014 resume tomorrow. Every verse picks up exactly where it left off.</p>' +
+        '<button type="button" class="btn btn-primary btn-block" data-act="unskip" style="margin-top:12px">Undo skip</button></div>';
     } else {
-      box.innerHTML = '<div class="card center"><div class="big-emoji"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14.53,12.53l5.59-5.59c0.49-0.49,1.28-0.49,1.77,0l0.59,0.59l1.06-1.06l-0.59-0.59c-1.07-1.07-2.82-1.07-3.89,0 l-5.59,5.59L14.53,12.53z"/><path d="M10.06,6.88L9.47,7.47l1.06,1.06l0.59-0.59c1.07-1.07,1.07-2.82,0-3.89l-0.59-0.59L9.47,4.53l0.59,0.59 C10.54,5.6,10.54,6.4,10.06,6.88z"/><path d="M17.06,11.88l-1.59,1.59l1.06,1.06l1.59-1.59c0.49-0.49,1.28-0.49,1.77,0l1.61,1.61l1.06-1.06l-1.61-1.61 C19.87,10.81,18.13,10.81,17.06,11.88z"/><path d="M15.06,5.88l-3.59,3.59l1.06,1.06l3.59-3.59c1.07-1.07,1.07-2.82,0-3.89l-1.59-1.59l-1.06,1.06l1.59,1.59 C15.54,4.6,15.54,5.4,15.06,5.88z"/></svg></div><h2>All done for today!</h2><p>Everything is practiced. Come back tomorrow — or add more verses.</p></div>';
+      html += '<div class="card celebrate"><div class="big">\u2728 All done for today!</div>' +
+        '<p class="small muted">One stage per day is the whole trick. Come back tomorrow and your memory will thank you.</p></div>';
     }
-    return;
-  }
-  box.innerHTML =
-    '<div class="btn-row" style="justify-content:flex-end;margin-bottom:10px">' +
-    '<button class="secondary" id="skipToday">' + ic("skip_next") + ' Skip today</button></div>' +
-    due.map(id => {
-      const v = state.verses[id];
-      const locked = lockedToday(v);
-      const label = statusLabel(v);
-      const pct = Math.round(verseProgressPct(v) * 100);
-      return '<button class="tile" data-id="' + id + '">' +
-        '<span class="emoji">' + ic(v.completed ? "emoji_events" : locked ? "bedtime" : "extension") + "</span>" +
-        '<span class="t"><b>' + esc(refLabel(v.translation, v.abbrev, v.chapter, v.verse)) +
-        ' <span class="badge">' + VERSION_LABEL[v.translation] + "</span></b>" +
-        "<span>" + esc(label) + "</span>" +
-        '<span class="progress"><div class="' + (v.completed ? "full" : "") + '" style="width:' + pct + '%"></div></span>' +
-        "</span><span class=\"chev\">›</span></button>";
-    }).join("");
-  document.getElementById("skipToday").onclick = () => {
-    skipAllDue();
-    toast("Day skipped — your verses resume tomorrow.");
-    renderToday();
-  };
-  box.querySelectorAll(".tile").forEach(t => t.addEventListener("click", () => {
-    const v = state.verses[t.dataset.id];
-    if (lockedToday(v)) { showLocked(t.dataset.id); return; }
-    startPractice(t.dataset.id);
-  }));
-}
-
-function showLocked(id) {
-  const v = state.verses[id];
-  practice = null;
-  const msg = v.stageStartDate > todayStr()
-    ? ic("bedtime") + " Stage " + v.stage + " unlocks tomorrow. Today's work is done — sleep helps memory stick."
-    : v.stage >= STAGES_TOTAL
-      ? ic("emoji_events") + " Verse memorized! Your daily full-verse review starts tomorrow — sleep helps memory stick."
-      : ic("bedtime") + " Stage " + v.stage + " is complete for today! The next stage unlocks tomorrow — your memory needs sleep to stick.";
-  showScreen("practice");
-  document.getElementById("prTitle").textContent = refLabel(v.translation, v.abbrev, v.chapter, v.verse);
-  document.getElementById("prBody").innerHTML =
-    '<div class="banner info">' + msg + "</div>" +
-    '<div class="card"><p class="verse-text">' + esc(verseText(v.translation, v.abbrev, v.chapter, v.verse)) + "</p>" +
-    '<div class="btn-row"><button id="lockedExtra">Extra practice (optional)</button></div></div>';
-  document.getElementById("lockedExtra").onclick = () => startPractice(id, { extra: true });
-}
-
-function renderVerseList() {
-  const box = document.getElementById("verseList");
-  const ids = Object.keys(state.verses);
-  if (ids.length === 0) {
-    box.innerHTML = '<div class="card center"><div class="big-emoji"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21,5c-1.11-0.35-2.33-0.5-3.5-0.5c-1.95,0-4.05,0.4-5.5,1.5c-1.45-1.1-3.55-1.5-5.5-1.5S2.45,4.9,1,6v14.65 c0,0.25,0.25,0.5,0.5,0.5c0.1,0,0.15-0.05,0.25-0.05C3.1,20.45,5.05,20,6.5,20c1.95,0,4.05,0.4,5.5,1.5c1.35-0.85,3.8-1.5,5.5-1.5 c1.65,0,3.35,0.3,4.75,1.05c0.1,0.05,0.15,0.05,0.25,0.05c0.25,0,0.5-0.25,0.5-0.5V6C22.4,5.55,21.75,5.25,21,5z M21,18.5 c-1.1-0.35-2.3-0.5-3.5-0.5c-1.7,0-4.15,0.65-5.5,1.5V8c1.35-0.85,3.8-1.5,5.5-1.5c1.2,0,2.4,0.15,3.5,0.5V18.5z"/><path d="M17.5,10.5c0.88,0,1.73,0.09,2.5,0.26V9.24C19.21,9.09,18.36,9,17.5,9c-1.7,0-3.24,0.29-4.5,0.83v1.66 C14.13,10.85,15.7,10.5,17.5,10.5z"/><path d="M13,12.49v1.66c1.13-0.64,2.7-0.99,4.5-0.99c0.88,0,1.73,0.09,2.5,0.26V11.9c-0.79-0.15-1.64-0.24-2.5-0.24 C15.8,11.66,14.26,11.96,13,12.49z"/><path d="M17.5,14.33c-1.7,0-3.24,0.29-4.5,0.83v1.66c1.13-0.64,2.7-0.99,4.5-0.99c0.88,0,1.73,0.09,2.5,0.26v-1.52 C19.21,14.41,18.36,14.33,17.5,14.33z"/></svg></div><p>No verses saved yet.</p><button id="vlAdd">Add a verse</button></div>';
-    document.getElementById("vlAdd").onclick = () => openAdd();
-    return;
-  }
-  ids.sort((a, b) => state.verses[b].addedAt - state.verses[a].addedAt);
-  box.innerHTML = ids.map(id => {
-    const v = state.verses[id];
-    const pct = Math.round(verseProgressPct(v) * 100);
-    return '<button class="tile" data-id="' + id + '">' +
-      '<span class="emoji">' + ic(v.completed ? "emoji_events" : "menu_book") + "</span>" +
-      '<span class="t"><b>' + esc(refLabel(v.translation, v.abbrev, v.chapter, v.verse)) +
-      ' <span class="badge ' + (v.completed ? "ok" : "") + '">' + VERSION_LABEL[v.translation] + (v.completed ? " · done" : "") + "</span></b>" +
-      "<span>" + esc(statusLabel(v)) + "</span>" +
-      '<span class="progress"><div class="' + (v.completed ? "full" : "") + '" style="width:' + pct + '%"></div></span>' +
-      "</span><span class=\"chev\">›</span></button>";
-  }).join("");
-  box.querySelectorAll(".tile").forEach(t => t.addEventListener("click", () => showVerseDetail(t.dataset.id)));
-}
-
-function showVerseDetail(id) {
-  const v = state.verses[id];
-  if (!v) return;
-  advanceIfDue(v);
-  const v2 = state.verses[id];
-  showScreen("verse");
-  document.getElementById("vdTitle").textContent = refLabel(v2.translation, v2.abbrev, v2.chapter, v2.verse);
-  const text = verseText(v2.translation, v2.abbrev, v2.chapter, v2.verse);
-  const pct = Math.round(verseProgressPct(v2) * 100);
-  document.getElementById("vdBody").innerHTML =
-    '<div class="card"><span class="badge">' + VERSION_LABEL[v2.translation] + "</span>" +
-    (v2.completed ? '<span class="badge ok">Memorized ' + ic("emoji_events") + '</span>' : '<span class="badge warn">Stage ' + v2.stage + " of " + STAGES_TOTAL + "</span>") +
-    '<p class="verse-text" style="margin-top:10px">' + esc(text) + "</p>" +
-    '<div class="progress"><div class="' + (v2.completed ? "full" : "") + '" style="width:' + pct + '%"></div></div>' +
-    '<p class="small muted">' + pct + "% memorized · " + esc(statusLabel(v2)) + "</p>" +
-    '<div class="btn-row">' +
-    (lockedToday(v2)
-      ? '<button id="vdLocked">Done today ' + ic("bedtime") + '</button>'
-      : '<button id="vdPractice">' + (v2.completed ? ic("edit_note") + " Daily review" : v2.stage === 1 ? ic("menu_book") + " Start Day 1" : ic("extension") + " Practice now") + "</button>") +
-    (isSkippedToday(v2)
-      ? '<button class="secondary" id="vdUnskip">' + ic("undo") + ' Undo skip</button>'
-      : (lockedToday(v2) ? "" : '<button class="secondary" id="vdSkip">' + ic("skip_next") + ' Skip today</button>')) +
-    '<button class="danger" id="vdDelete">Delete</button></div></div>';
-  const lock = document.getElementById("vdLocked");
-  if (lock) lock.onclick = () => showLocked(id);
-  const prac = document.getElementById("vdPractice");
-  if (prac) prac.onclick = () => {
-    if (v2.stage === 1 && !v2.completed) startDay1(id); else startPractice(id);
-  };
-  const skp = document.getElementById("vdSkip");
-  if (skp) skp.onclick = () => { skipVerse(id); toast("Skipped today — back tomorrow."); showVerseDetail(id); };
-  const unskp = document.getElementById("vdUnskip");
-  if (unskp) unskp.onclick = () => { unskipVerse(id); showVerseDetail(id); };
-  document.getElementById("vdDelete").onclick = () => {
-    if (confirm("Remove " + refLabel(v2.translation, v2.abbrev, v2.chapter, v2.verse) + " from your verses?")) {
-      delete state.verses[id];
-      saveState();
-      toast("Removed");
-      goBack();
-    }
-  };
-}
-
-/* Day 1 confirmation */
-function startDay1(id) {
-  const v = state.verses[id];
-  showScreen("practice");
-  document.getElementById("prTitle").textContent = refLabel(v.translation, v.abbrev, v.chapter, v.verse);
-  const text = verseText(v.translation, v.abbrev, v.chapter, v.verse);
-  document.getElementById("prBody").innerHTML =
-    '<div class="banner info">Day 1 — read this verse slowly a few times, then tap the button below.</div>' +
-    '<div class="card"><p class="verse-text">' + esc(text) + "</p>" +
-    '<div class="btn-row"><button id="day1Done">I\'ve studied it ' + ic("check") + '</button></div></div>';
-  document.getElementById("day1Done").onclick = () => {
-    if (!confirmLeavePractice()) return;
-    v.stage = 2;
-    v.rounds = 0;
-    v.stageStartDate = tomorrowStr();
-    v.stageDoneDate = null;
-    saveState();
-    toast("Day 1 complete! Stage 2 unlocks tomorrow.");
-    goBack();
-  };
-}
-
-/* ---------- practice screen ---------- */
-function renderPractice() {
-  const v = state.verses[practice.id];
-  const p = practice;
-  const title = refLabel(v.translation, v.abbrev, v.chapter, v.verse);
-  document.getElementById("prTitle").textContent = title;
-
-  let headHtml = "";
-  if (p.mode === "review") {
-    headHtml = '<div class="banner ok">' + ic("emoji_events") + " Memorized! Daily review — type the whole verse from memory.</div>";
-  } else if (p.extra) {
-    headHtml = '<div class="banner info">Extra practice — doesn\'t count toward today\'s stage.</div>';
   } else {
-    const pct = Math.round(stagePercent(v.stage) * 100);
-    headHtml = '<div class="banner info">Stage ' + v.stage + " — " + pct + "% of words hidden. Round " +
-      (v.rounds + 1) + " of " + ROUNDS_PER_STAGE + " today.</div>" +
-      '<div class="dots">' + Array.from({ length: ROUNDS_PER_STAGE }, (_, i) =>
-        '<span class="dot ' + (i < v.rounds ? "done" : i === v.rounds ? "now" : "") + '"></span>').join("") + "</div>";
-  }
-
-  const body = p.tokens.map((tok, i) => {
-    if (p.hidden.has(i)) {
-      const w = Math.max(3, Math.min(20, tok.core.length + 2));
-      return '<span>' + esc(tok.pre) + '<input class="blank" style="width:' + w + 'ch" data-i="' + i +
-        '" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="next" aria-label="Fill in the missing word">' +
-        esc(tok.post) + "</span>";
-    }
-    return "<span>" + esc(tok.pre + tok.core + tok.post) + "</span>";
-  }).join(" ");
-
-  document.getElementById("prBody").innerHTML = headHtml +
-    '<div class="card"><p class="verse-text" id="prVerse">' + body + "</p>" +
-    '<div id="prMsg" role="status" aria-live="polite"></div>' +
-    '<div class="btn-row" id="prBtns"></div></div>';
-
-  p.inputs = {};
-  document.querySelectorAll("#prVerse .blank").forEach(inp => {
-    p.inputs[inp.dataset.i] = inp;
-    inp.addEventListener("keydown", e => { if (e.key === "Enter") checkAnswers(); });
-  });
-
-  const btns = document.getElementById("prBtns");
-  if (p.roundDone) {
-    // success panel rendered by finishRound()
-  } else if (p.mode === "review") {
-    btns.innerHTML = '<button id="prCheck">Check</button><button class="secondary" id="prReveal">Show answer</button>';
-  } else {
-    btns.innerHTML = '<button id="prCheck">Check</button><button class="secondary" id="prReveal">Show answers</button><button class="ghost" id="prSkip">Leave practice</button>';
-  }
-  const chk = document.getElementById("prCheck");
-  if (chk) chk.onclick = checkAnswers;
-  const rev = document.getElementById("prReveal");
-  if (rev) rev.onclick = revealAnswers;
-  const sk = document.getElementById("prSkip");
-  if (sk) sk.onclick = () => { if (confirmLeavePractice()) goBack(); };
-
-  // focus first empty blank
-  const first = Object.values(p.inputs).find(inp => !inp.value && !inp.classList.contains("correct"));
-  if (first) first.focus({ preventScroll: true });
-}
-
-function checkAnswers() {
-  const p = practice;
-  if (p.roundDone) return;
-  let allCorrect = true, anyFilled = false;
-  for (const idx of p.hidden) {
-    const inp = p.inputs[idx];
-    const tok = p.tokens[idx];
-    if (!inp || !tok) continue;              // defensive (degenerate verses)
-    const core = tok.core;
-    if (!inp.value.trim()) { allCorrect = false; continue; }
-    anyFilled = true;
-    if (normalizeWord(inp.value) === normalizeWord(core)) {
-      inp.classList.add("correct"); inp.classList.remove("wrong");
-      inp.disabled = true;
-    } else {
-      inp.classList.add("wrong"); inp.classList.remove("correct");
-      allCorrect = false;
-    }
-  }
-  p.checked = true;
-  const msg = document.getElementById("prMsg");
-  if (allCorrect && anyFilled) {
-    finishRound();
-  } else {
-    const wrongCount = Object.values(p.inputs).filter(i => i.classList.contains("wrong")).length;
-    msg.innerHTML = '<div class="banner bad">' + (wrongCount > 0
-      ? ic("cancel") + " " + wrongCount + " word" + (wrongCount > 1 ? "s" : "") + " still wrong — check the red boxes and try again."
-      : "Fill in every blank, then press Check.") + "</div>";
-  }
-}
-
-function revealAnswers() {
-  const p = practice;
-  if (p.roundDone) return;
-  for (const idx of p.hidden) {
-    const inp = p.inputs[idx];
-    const tok = p.tokens[idx];
-    if (!inp || !tok) continue;              // defensive (degenerate verses)
-    inp.value = tok.core;
-    inp.classList.add("correct"); inp.classList.remove("wrong");
-    inp.disabled = true;
-  }
-  finishRound(true);
-}
-
-function finishRound(revealed) {
-  const p = practice;
-  const v = state.verses[p.id];
-  p.roundDone = true;
-  if (p.mode === "review") {
-    if (!p.extra) { v.lastReviewDate = todayStr(); saveState(); }
-    document.getElementById("prMsg").innerHTML =
-      '<div class="banner ok">' + (p.extra ? ic("star") + " Nice recall!" : ic("emoji_events") + " Review complete for today! See you tomorrow.") + "</div>";
-    document.getElementById("prBtns").innerHTML =
-      '<button id="prDone">Done</button>' + (p.extra ? "" : '<button class="secondary" id="prMore">Review again anyway</button>');
-    document.getElementById("prDone").onclick = goBack;
-    const more = document.getElementById("prMore");
-    if (more) more.onclick = () => { startPractice(p.id, { extra: true }); };
-  } else if (p.extra) {
-    document.getElementById("prMsg").innerHTML = '<div class="banner ok">' + ic("star") + " Nice! Extra practice doesn't change today's stage.</div>";
-    document.getElementById("prBtns").innerHTML = '<button id="prAgain">Another round</button><button id="prDone">Done</button>';
-    document.getElementById("prAgain").onclick = () => { drawRound(); renderPractice(); };
-    document.getElementById("prDone").onclick = goBack;
-  } else {
-    v.rounds += 1;
-    if (v.rounds >= ROUNDS_PER_STAGE) v.stageDoneDate = todayStr();
-    saveState();
-    if (v.rounds >= ROUNDS_PER_STAGE) {
-      const last = v.stage >= STAGES_TOTAL;
-      document.getElementById("prMsg").innerHTML =
-        '<div class="banner ok">' + (last
-          ? ic("celebration") + " Verse memorized! Your daily full-verse review starts tomorrow."
-          : ic("celebration") + " Stage " + v.stage + " complete — all 5 rounds! Stage " + (v.stage + 1) + " (" +
-            Math.round(stagePercent(v.stage + 1) * 100) + "% hidden) unlocks tomorrow.") + "</div>";
-      document.getElementById("prBtns").innerHTML = '<button id="prDone">Done for today</button>';
-      document.getElementById("prDone").onclick = goBack;
-    } else {
-      document.getElementById("prMsg").innerHTML =
-        '<div class="banner ok">' + ic("check_circle") + " Round " + v.rounds + " of " + ROUNDS_PER_STAGE + " complete!" +
-        (revealed ? " (answers were shown)" : "") + "</div>";
-      document.getElementById("prBtns").innerHTML =
-        '<button id="prNext">Next round ›</button><button class="ghost" id="prDone">Done for now</button>';
-      document.getElementById("prNext").onclick = () => { drawRound(); renderPractice(); };
-      document.getElementById("prDone").onclick = goBack;
-    }
-  }
-}
-
-/* ---------- themed dropdowns ----------
-   The native <select> popup is drawn by the OS in its own theme (white-on-grey
-   even when the app is dark), so each <select> gets a visual twin styled from
-   theme variables. The select stays the source of truth: app code keeps
-   reading/writing its options and value exactly as before. */
-function wrapSelect(sel) {
-  if (!sel || sel.__ddWrapped || !sel.parentNode) return;
-  sel.__ddWrapped = true;
-
-  const wrap = document.createElement("div");
-  wrap.className = "dd";
-  wrap.style.cssText = sel.getAttribute("style") || "";
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "dd-btn";
-  btn.setAttribute("aria-haspopup", "listbox");
-  btn.setAttribute("aria-expanded", "false");
-  const selLabel = sel.getAttribute("aria-label");
-  if (selLabel) btn.setAttribute("aria-label", selLabel);
-  else {
-    const lbl = sel.id && document.querySelector('label[for="' + sel.id + '"]');
-    if (lbl) btn.setAttribute("aria-label", lbl.textContent.trim());
-    else btn.setAttribute("aria-label", "select");
-  }
-  const label = document.createElement("span");
-  label.className = "dd-label";
-  const chev = document.createElement("span");
-  chev.className = "dd-chev";
-  chev.innerHTML = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 10l5 5 5-5z"/></svg>';
-  btn.appendChild(label);
-  btn.appendChild(chev);
-  const panel = document.createElement("div");
-  panel.className = "dd-panel";
-  panel.setAttribute("role", "listbox");
-  wrap.appendChild(btn);
-  wrap.appendChild(panel);
-  sel.parentNode.insertBefore(wrap, sel);
-  sel.style.display = "none";
-
-  function updateLabel() {
-    const opt = sel.options ? sel.options[sel.selectedIndex] : null;
-    label.textContent = opt ? opt.text : "";
-  }
-  function renderList() {
-    panel.innerHTML = "";
-    const opts = sel.options || [];
-    for (let i = 0; i < opts.length; i++) {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "dd-opt" + (opts[i].selected ? " sel" : "");
-      b.textContent = opts[i].text;
-      b.addEventListener("click", () => {
-        sel.value = opts[i].value;
-        try { sel.dispatchEvent(new Event("change", { bubbles: true })); } catch (e) { /* older WebViews */ }
-        close();
-      });
-      panel.appendChild(b);
-    }
-    updateLabel();
-  }
-  function close() {
-    wrap.classList.remove("open");
-    btn.setAttribute("aria-expanded", "false");
-  }
-  function closeAll() {
-    document.querySelectorAll(".dd.open").forEach(d => {
-      d.classList.remove("open");
-      const b = d.querySelector(".dd-btn");
-      if (b) b.setAttribute("aria-expanded", "false");
+    html += '<div class="list">';
+    dueIds.forEach(function (id) {
+      var v = state.verses[id];
+      html += '<button type="button" class="list-item" data-id="' + esc(id) + '">' + verseEntryHtml(v, t) + '</button>';
     });
+    html += '</div>';
+    html += '<button type="button" class="btn btn-ghost btn-block" data-act="skipall" style="margin-top:14px">Skip today</button>';
   }
-  btn.addEventListener("click", () => {
-    if (wrap.classList.contains("open")) { close(); return; }
-    closeAll();
-    renderList();                       // rebuild from current options
-    wrap.classList.add("open");
-    btn.setAttribute("aria-expanded", "true");
-    const selOpt = panel.querySelector(".dd-opt.sel");
-    if (selOpt) selOpt.scrollIntoView({ block: "center" });
-  });
-  document.addEventListener("click", e => {
-    if (!wrap.contains(e.target)) close();
-  });
+  node.innerHTML = html;
 
-  // keep the twin in sync when app code rewrites options or value
-  if (typeof MutationObserver !== "undefined") {
-    new MutationObserver(() => {
-      updateLabel();
-      if (wrap.classList.contains("open")) renderList();
-    }).observe(sel, { childList: true, subtree: true, attributes: true, characterData: true });
-  }
-  const desc = Object.getOwnPropertyDescriptor(sel, "value") ||
-               Object.getOwnPropertyDescriptor(Object.getPrototypeOf(sel), "value");
-  let backing = desc && desc.get ? desc.get.call(sel)
-              : (desc && "value" in desc ? desc.value : "");
-  Object.defineProperty(sel, "value", {
-    configurable: true,
-    enumerable: true,
-    get() { return desc && desc.get ? desc.get.call(sel) : backing; },
-    set(v) {
-      if (desc && desc.set) desc.set.call(sel, v); else backing = String(v);
-      updateLabel();
-    }
+  var back = node.querySelector('[data-act="back"]');
+  if (back) back.addEventListener('click', goBack);
+  var addBtn = node.querySelector('[data-act="add"]');
+  if (addBtn) addBtn.addEventListener('click', function () { navigate('add'); });
+  var unskip = node.querySelector('[data-act="unskip"]');
+  if (unskip) unskip.addEventListener('click', function () {
+    skippedIds.forEach(function (id) { state.verses[id].skippedDate = null; });
+    saveState(); render();
+    toast('Back on for today');
   });
-  updateLabel();
-}
-["addBook", "addChapter", "browseBook", "browseChapter"].forEach(id => {
-  try { wrapSelect(document.getElementById(id)); } catch (e) { /* headless test stubs */ }
-});
-
-/* ---------- add verse ---------- */
-let addTranslation = "bsb";
-let addBookIdx = 0, addChapter = 1;
-
-function openAdd() {
-  showScreen("add");
-  const bs = document.getElementById("addBook");
-  bs.innerHTML = BOOKS.map((b, i) => '<option value="' + i + '">' + esc(b.name) + "</option>").join("");
-  bs.value = String(addBookIdx);
-  fillAddChapters();
-  renderAddVerses(true);
-  document.getElementById("refSearch").value = "";
-  document.getElementById("refSearchMsg").textContent = "";
-}
-function fillAddChapters() {
-  const cs = document.getElementById("addChapter");
-  const n = BOOKS[addBookIdx].chapters;
-  cs.innerHTML = Array.from({ length: n }, (_, i) => '<option value="' + (i + 1) + '">Chapter ' + (i + 1) + "</option>").join("");
-  cs.value = String(addChapter);
-}
-/* preserve=true keeps the user's checked verses across a re-render
-   (translation switch, re-entering the screen). */
-function renderAddVerses(preserve) {
-  const book = BOOKS[addBookIdx];
-  const verses = DATA[addTranslation][addBookIdx].chapters[addChapter - 1];
-  const box = document.getElementById("addVerseList");
-  const checkedBefore = preserve
-    ? Array.from(box.querySelectorAll("input:checked")).map(c => c.dataset.v)
-    : [];
-  // Empty strings = verses the translation merges/omits (e.g. WEB Luke 17:36) — skip them.
-  box.innerHTML = verses.map((text, i) => text
-    ? '<label class="vrow" for="av' + i + '" style="cursor:pointer">' +
-      '<input type="checkbox" data-v="' + (i + 1) + '" id="av' + i + '">' +
-      '<span class="vt"><span class="vn">' + (i + 1) + "</span>" + esc(text) + "</span></label>"
-    : '').join("");
-  if (checkedBefore.length) {
-    checkedBefore.forEach(v => {
-      const cb = box.querySelector('input[data-v="' + v + '"]');
-      if (cb) cb.checked = true;
+  var skipall = node.querySelector('[data-act="skipall"]');
+  if (skipall) skipall.addEventListener('click', function () {
+    dueIds.forEach(function (id) { state.verses[id].skippedDate = t; });
+    saveState(); render();
+    toast('Day skipped \u2014 nothing is lost');
+  });
+  $all(node, '.list-item').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var v = state.verses[b.getAttribute('data-id')];
+      if (!v) return;
+      if (dueToday(v, t)) navigate('practice', { id: v.id, mode: practiceTarget(v) });
+      else navigate('locked', { id: v.id });
     });
-  }
-  updateAddCount();
-  box.querySelectorAll("input").forEach(c => c.addEventListener("change", updateAddCount));
-}
-function updateAddCount() {
-  const n = document.querySelectorAll("#addVerseList input:checked").length;
-  const btn = document.getElementById("addConfirm");
-  btn.disabled = n === 0;
-  btn.textContent = n === 0
-    ? "Add verses to memorize"
-    : "Add " + n + " verse" + (n > 1 ? "s" : "") + " to memorize";
-}
-function confirmAdd() {
-  const checked = Array.from(document.querySelectorAll("#addVerseList input:checked")).map(c => Number(c.dataset.v));
-  if (!checked.length) return;
-  let added = 0, dupes = 0;
-  checked.forEach(v => {
-    const id = verseId(addTranslation, BOOKS[addBookIdx].abbrev, addChapter, v);
-    if (state.verses[id]) { dupes++; return; }
-    state.verses[id] = {
-      id, translation: addTranslation, abbrev: BOOKS[addBookIdx].abbrev,
-      chapter: addChapter, verse: v, addedAt: Date.now(),
-      stage: 1, rounds: 0, stageStartDate: todayStr(), stageDoneDate: null,
-      completed: false, completedAt: null, lastReviewDate: null, skippedDate: null
-    };
-    added++;
   });
-  saveState();
-  toast(added + " verse" + (added !== 1 ? "s" : "") + " added" + (dupes ? " (" + dupes + " already saved)" : "") + " — Day 1 is ready today!");
-  document.querySelectorAll("#addVerseList input:checked").forEach(c => { c.checked = false; });
-  updateAddCount();
-  navStack.length = 0;
-  showScreen("home", false);
+  return node;
 }
 
-document.getElementById("addTransSeg").querySelectorAll("button").forEach(b =>
-  b.addEventListener("click", () => {
-    addTranslation = b.dataset.tr;
-    document.getElementById("addTransSeg").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
-    renderAddVerses(true);            // keep the user's checked verses
-  }));
-document.getElementById("addBook").addEventListener("change", e => { addBookIdx = Number(e.target.value); addChapter = 1; fillAddChapters(); renderAddVerses(); });
-document.getElementById("addChapter").addEventListener("change", e => { addChapter = Number(e.target.value); renderAddVerses(); });
-document.getElementById("selectAllVerses").addEventListener("click", () => {
-  document.querySelectorAll("#addVerseList input").forEach(c => { c.checked = true; });
-  updateAddCount();
-});
-document.getElementById("clearVerses").addEventListener("click", () => {
-  document.querySelectorAll("#addVerseList input").forEach(c => { c.checked = false; });
-  updateAddCount();
-});
-document.getElementById("addConfirm").addEventListener("click", confirmAdd);
+// ---------------------------------------------------------------- locked screen
+function viewLocked(params) {
+  var v = state.verses[params.id];
+  var node = document.createElement('section');
+  node.className = 'screen';
+  if (!v) { node.innerHTML = topbar('Not found', true) + '<div class="empty">That verse is no longer in your list.</div>'; wireBack(node); return node; }
+  var t = todayStr();
+  var reason;
+  if (v.completed) reason = 'Verse memorized \u2014 review starts tomorrow.';
+  else if (v.stage === 1) reason = 'Day 1 \u2014 read the verse.';
+  else if (v.stageStartDate > t) reason = 'Stage ' + v.stage + ' unlocks tomorrow. One stage per day gives your memory sleep to do its work.';
+  else reason = (v.stage >= STAGES_TOTAL)
+    ? 'Verse complete \u2014 daily review starts tomorrow.'
+    : 'Stage ' + v.stage + ' complete today \u2014 sleep helps memory stick. Stage ' + (v.stage + 1) + ' unlocks tomorrow.';
+  node.innerHTML =
+    topbar('Come back tomorrow', true) +
+    '<div class="locked-note">' + esc(reason) + '</div>' +
+    '<div class="card">' +
+    '<span class="badge' + (v.completed ? ' done' : '') + '">' + esc(v.translation.toUpperCase()) + (v.completed ? ' \u00b7 done' : '') + '</span>' +
+    '<p class="verse-text" style="margin-top:12px">' + esc(verseText(v.translation, v.abbrev, v.chapter, v.verse)) + '</p>' +
+    '<p class="muted small" style="margin-top:10px">' + esc(refLabel(v.translation, v.abbrev, v.chapter, v.verse)) + ' \u00b7 ' + esc(statusLabel(v, t)) + '</p>' +
+    '</div>' +
+    '<button type="button" class="btn btn-block" data-act="extra">Extra practice (optional)</button>' +
+    '<button type="button" class="btn btn-ghost btn-block" data-act="back" style="margin-top:10px">Back</button>';
+  wireBack(node);
+  var ex = node.querySelector('[data-act="extra"]');
+  if (ex) ex.addEventListener('click', function () { navigate('practice', { id: v.id, mode: 'extra' }); });
+  return node;
+}
+function wireBack(node) {
+  var back = node.querySelector('[data-act="back"]');
+  if (back) back.addEventListener('click', goBack);
+}
 
-/* reference search: "John 3:16", "john 3 16", "John3:16", "Psalm 23:1-4" (range),
-   "Romans 8" (chapter only) */
-document.getElementById("refSearchBtn").addEventListener("click", () => jumpToRef());
-document.getElementById("refSearch").addEventListener("keydown", e => { if (e.key === "Enter") jumpToRef(); });
-function jumpToRef() {
-  const q = document.getElementById("refSearch").value.trim();
-  const msg = document.getElementById("refSearchMsg");
-  if (!q) return;
-  const m = q.replace(/\s+/g, " ")
-    .match(/^(.+?)\s*(\d+)(?:(?:\s*[:.\-]\s*|\s+)(\d+)(?:\s*[-–]\s*(\d+))?)?$/);
-  if (!m) { msg.textContent = "Couldn't read that. Try a format like “John 3:16”."; return; }
-  const namePart = m[1].trim().toLowerCase();
-  const bi = BOOKS.findIndex(b => {
-    const n = b.name.toLowerCase();
-    return n === namePart || n.startsWith(namePart) || namePart.startsWith(n) || b.abbrev.toLowerCase() === namePart;
-  });
-  if (bi < 0) { msg.textContent = "Book “" + m[1].trim() + "” not found."; return; }
-  const book = BOOKS[bi];
-  const ch = Number(m[2]);
-  if (ch < 1 || ch > book.chapters) { msg.textContent = "Chapter " + ch + " doesn't exist in " + book.name + "."; return; }
-  addBookIdx = bi; addChapter = ch;
-  document.getElementById("addBook").value = String(bi);
-  fillAddChapters();
-  renderAddVerses();
-  const verses = DATA[addTranslation][bi].chapters[ch - 1];
-  let v1 = m[3] ? Number(m[3]) : null;
-  let v2 = m[4] ? Number(m[4]) : null;
-  if (v1 === null) {
-    msg.textContent = "Showing " + book.name + " " + ch + " — check verses, then press “Add”.";
-    return;
+// ---------------------------------------------------------------- practice
+function viewPractice(params) {
+  var v = state.verses[params.id];
+  var node = document.createElement('section');
+  node.className = 'screen';
+  if (!v) {
+    node.innerHTML = topbar('Practice', true) + '<div class="empty">That verse is no longer in your list.</div>';
+    wireBack(node);
+    return node;
   }
-  if (v2 === null) v2 = v1;                  // single verse
-  if (v2 < v1) { const t = v1; v1 = v2; v2 = t; }
-  const maxV = verses.length;
-  if (v1 > maxV) { msg.textContent = "Verse " + v1 + " doesn't exist in " + book.name + " " + ch + "."; return; }
-  if (v2 !== null && v2 > maxV) v2 = maxV;
-  let first = null, n = 0;
-  for (let v = v1; v <= v2; v++) {
-    if (!verses[v - 1]) continue;            // translation merges/omits this verse
-    const cb = document.querySelector('#addVerseList input[data-v="' + v + '"]');
-    if (cb) { cb.checked = true; n++; if (!first) first = cb; }
-  }
-  updateAddCount();
-  if (first) first.scrollIntoView({ block: "center" });
-  if (n === 0) {
-    msg.textContent = "No text available for " + book.name + " " + ch +
-      (v2 > v1 ? ":" + v1 + "-" + v2 : ":" + v1) + " in this translation.";
-  } else {
-    msg.textContent = "Found " + book.name + " " + ch + (v2 > v1 ? " verses " + v1 + "-" + v2 : ":" + v1) +
-      " — " + n + " verse" + (n > 1 ? "s" : "") + " checked, press “Add”.";
-  }
-}
+  var t = todayStr();
+  if (advanceIfDue(v, t)) saveState();
 
-/* ---------- browse ---------- */
-let browseTranslation = "bsb", browseBookIdx = 0, browseChapter = 1;
-function openBrowse() {
-  showScreen("browse");
-  const bs = document.getElementById("browseBook");
-  bs.innerHTML = BOOKS.map((b, i) => '<option value="' + i + '">' + esc(b.name) + "</option>").join("");
-  bs.value = String(browseBookIdx);
-  fillBrowseChapters();
-  renderBrowse();
-}
-function fillBrowseChapters() {
-  const cs = document.getElementById("browseChapter");
-  const n = BOOKS[browseBookIdx].chapters;
-  cs.innerHTML = Array.from({ length: n }, (_, i) => '<option value="' + (i + 1) + '">' + (i + 1) + "</option>").join("");
-  cs.value = String(browseChapter);
-}
-function renderBrowse() {
-  const book = BOOKS[browseBookIdx];
-  const verses = DATA[browseTranslation][browseBookIdx].chapters[browseChapter - 1];
-  document.getElementById("browseHeading").textContent = book.name + " " + browseChapter + " · " + VERSION_LABEL[browseTranslation];
-  const box = document.getElementById("browseText");
-  // Empty strings = verses the translation merges/omits — skip them.
-  box.innerHTML = verses.map((text, i) => text
-    ? '<div class="browse-verse"><span class="num">' + (i + 1) + "</span>" + esc(text) +
-      '<button class="addbtn" data-v="' + (i + 1) + '" title="Add verse ' + (i + 1) + ' to memorize" aria-label="Add ' + esc(book.name) + " " + browseChapter + ":" + (i + 1) + ' to memorize">' + ic("add") + "</button></div>"
-    : '').join("");
-  box.querySelectorAll(".addbtn").forEach(b => b.addEventListener("click", () => {
-    const v = Number(b.dataset.v);
-    const id = verseId(browseTranslation, book.abbrev, browseChapter, v);
-    if (state.verses[id]) { toast("Already in your verses"); return; }
-    state.verses[id] = {
-      id, translation: browseTranslation, abbrev: book.abbrev, chapter: browseChapter, verse: v,
-      addedAt: Date.now(), stage: 1, rounds: 0, stageStartDate: todayStr(), stageDoneDate: null,
-      completed: false, completedAt: null, lastReviewDate: null, skippedDate: null
-    };
-    saveState();
-    toast("Added " + book.name + " " + browseChapter + ":" + v + " — Day 1 ready!");
-  }));
-  document.getElementById("browsePrev").disabled = !(browseBookIdx > 0 || browseChapter > 1);
-  const lastBook = BOOKS.length - 1;
-  document.getElementById("browseNext").disabled = !(browseBookIdx < lastBook || browseChapter < BOOKS[browseBookIdx].chapters);
-}
-document.getElementById("browseTransSeg").querySelectorAll("button").forEach(b =>
-  b.addEventListener("click", () => {
-    browseTranslation = b.dataset.tr;
-    document.getElementById("browseTransSeg").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
-    renderBrowse();
-  }));
-document.getElementById("browseBook").addEventListener("change", e => { browseBookIdx = Number(e.target.value); browseChapter = 1; fillBrowseChapters(); renderBrowse(); });
-document.getElementById("browseChapter").addEventListener("change", e => { browseChapter = Number(e.target.value); renderBrowse(); });
-document.getElementById("browsePrev").addEventListener("click", () => {
-  if (browseChapter > 1) browseChapter--;
-  else if (browseBookIdx > 0) { browseBookIdx--; browseChapter = BOOKS[browseBookIdx].chapters; }
-  fillBrowseChapters(); renderBrowse();
-});
-document.getElementById("browseNext").addEventListener("click", () => {
-  if (browseChapter < BOOKS[browseBookIdx].chapters) browseChapter++;
-  else if (browseBookIdx < BOOKS.length - 1) { browseBookIdx++; browseChapter = 1; }
-  fillBrowseChapters(); renderBrowse();
-});
+  var mode = params.mode === 'review' || params.mode === 'extra' ? params.mode : 'stage';
+  var text = verseText(v.translation, v.abbrev, v.chapter, v.verse);
+  session = {
+    id: v.id, mode: mode, tokens: tokenize(text),
+    hidden: {}, hiddenArr: [], inputs: [], roundDone: false,
+  };
 
-/* ---------- settings ---------- */
-function renderSettings() {
-  document.getElementById("themeSeg").querySelectorAll("button").forEach(b =>
-    b.classList.toggle("on", b.dataset.th === state.settings.theme));
-  document.getElementById("textSizeSeg").querySelectorAll("button").forEach(b =>
-    b.classList.toggle("on", b.dataset.ts === (state.settings.textSize || "normal")));
-  document.getElementById("notifToggle").checked = !!state.settings.notifEnabled;
-  document.getElementById("notifTime").value =
-    String(state.settings.notifHour).padStart(2, "0") + ":" + String(state.settings.notifMin).padStart(2, "0");
-  updateNotifStatus();
-}
-document.getElementById("themeSeg").querySelectorAll("button").forEach(b =>
-  b.addEventListener("click", () => { state.settings.theme = b.dataset.th; saveState(); applyTheme(); renderSettings(); }));
-document.getElementById("textSizeSeg").querySelectorAll("button").forEach(b =>
-  b.addEventListener("click", () => {
-    state.settings.textSize = b.dataset.ts; saveState(); applyTextSize(); renderSettings();
-  }));
-
-document.getElementById("notifToggle").addEventListener("change", async e => {
-  state.settings.notifEnabled = e.target.checked;
-  if (state.settings.notifEnabled) {
-    const ok = await ensureNotificationPermission();
-    if (!ok) {
-      toast("Notification permission was declined — reminders may not appear.");
-    }
-    if (window.AndroidBridge) window.AndroidBridge.setReminder(true, state.settings.notifHour, state.settings.notifMin);
-    scheduleWebReminder();
-  } else if (window.AndroidBridge) {
-    window.AndroidBridge.setReminder(false);
-  }
-  saveState(); updateNotifStatus();
-});
-document.getElementById("notifTime").addEventListener("change", e => {
-  const [h, m] = e.target.value.split(":").map(Number);
-  state.settings.notifHour = isNaN(h) ? 7 : h;
-  state.settings.notifMin = isNaN(m) ? 0 : m;
-  saveState();
-  if (window.AndroidBridge) window.AndroidBridge.setReminder(!!state.settings.notifEnabled, state.settings.notifHour, state.settings.notifMin);
-  scheduleWebReminder();
-  updateNotifStatus();
-});
-document.getElementById("helpBtn").addEventListener("click", () => showScreen("help"));
-document.getElementById("helpDone").addEventListener("click", goBack);
-document.getElementById("resetBtn").addEventListener("click", () => {
-  if (confirm("Reset ALL progress? Your saved verses start over from Day 1.")) {
-    Object.values(state.verses).forEach(v => {
-      v.stage = 1;
+  // ---- Day 1: read-and-confirm ----
+  if (v.stage === 1 && mode === 'stage') {
+    node.innerHTML =
+      topbar('Day 1', true) +
+      '<div class="practice-grid">' +
+        '<div class="p-left">' +
+          '<div class="card banner"><div class="b-text">Day 1 \u2014 read the verse. No blanks today.</div></div>' +
+          '<div class="card"><span class="badge">' + esc(v.translation.toUpperCase()) + '</span>' +
+          '<p class="verse-text" style="margin-top:14px">' + esc(text || '(This verse has no words to memorize.)') + '</p>' +
+          '<p class="muted small" style="margin-top:10px">' + esc(refLabel(v.translation, v.abbrev, v.chapter, v.verse)) + '</p></div>' +
+        '</div>' +
+        '<div class="p-right"><div class="card">' +
+          '<h2>Ready?</h2>' +
+          '<p class="small muted">Read it slowly \u2014 aloud if you like. When you\u2019ve studied it, continue; Stage 2 unlocks tomorrow so your memory can consolidate overnight.</p>' +
+          '<button type="button" class="btn btn-primary btn-block" data-act="studied" style="margin-top:14px">I\u2019ve studied it</button>' +
+        '</div></div>' +
+      '</div>';
+    wireBack(node);
+    var studied = node.querySelector('[data-act="studied"]');
+    if (studied) studied.addEventListener('click', function () {
+      v.stage = 2;
       v.rounds = 0;
-      v.stageStartDate = todayStr();
+      v.stageStartDate = tomorrowStr();
       v.stageDoneDate = null;
-      v.completed = false;
-      v.completedAt = null;
-      v.lastReviewDate = null;
-      v.skippedDate = null;
-      v.pool = null; v.used = null; v.poolStage = null;
-    });
-    saveState();
-    toast("Progress reset — every verse starts again from Day 1.");
-    navStack.length = 0;
-    showScreen("home", false);
-  }
-});
-
-/* ---------- notifications ---------- */
-function updateNotifStatus() {
-  const el = document.getElementById("notifStatus");
-  if (!state.settings.notifEnabled) { el.textContent = "Reminders are off."; return; }
-  const time = String(state.settings.notifHour).padStart(2, "0") + ":" + String(state.settings.notifMin).padStart(2, "0");
-  if (window.AndroidBridge) { el.textContent = "Daily reminder set for " + time + " (Android app)."; return; }
-  if (!notifSupported()) { el.textContent = "This browser doesn't support notifications."; return; }
-  if (Notification.permission === "granted") {
-    el.textContent = "Daily reminder for " + time + " — fires while the app is open, or the next time you open it.";
-  } else if (Notification.permission === "denied") {
-    el.textContent = "Notifications are blocked for this site in your browser settings — the Android app can still remind you.";
-  } else {
-    el.innerHTML = "Allow notifications so the daily reminder can reach you. " +
-      '<button class="secondary" id="notifAllow" style="margin-left:6px">Allow</button>';
-    document.getElementById("notifAllow").onclick = async () => {
-      const ok = await ensureNotificationPermission();
-      if (ok) {
-        if (window.AndroidBridge) window.AndroidBridge.setReminder(true, state.settings.notifHour, state.settings.notifMin);
-        scheduleWebReminder();
-        toast(ok ? "Notifications allowed — reminders are on." : "Permission was declined.");
-      }
-      updateNotifStatus();
-    };
-  }
-}
-function notifSupported() { return typeof Notification !== "undefined" && Notification !== null; }
-async function ensureNotificationPermission() {
-  if (window.AndroidBridge) return true;                 // native handles it
-  if (!notifSupported()) return false;
-  if (Notification.permission === "granted") return true;
-  try { return (await Notification.requestPermission()) === "granted"; } catch (e) { return false; }
-}
-function showWebNotification(title, body) {
-  try {
-    if (window.AndroidBridge) return;                    // native notification path
-    if (notifSupported() && Notification.permission === "granted") {
-      const n = new Notification(title, { body, icon: "icons/icon-192.png" });
-      n.onclick = () => { window.focus(); n.close(); };
-    }
-  } catch (e) { /* file:// may throw on some browsers — ignore */ }
-}
-/* Web best-effort scheduler: fires at the reminder time while the page is open,
-   plus a catch-up when the app is opened after the time. */
-let webNotifTimer = null;
-function scheduleWebReminder() {
-  clearTimeout(webNotifTimer);
-  if (!state.settings.notifEnabled || window.AndroidBridge) return;
-  if (!notifSupported() || Notification.permission !== "granted") return;
-  const now = new Date();
-  const target = new Date();
-  target.setHours(state.settings.notifHour, state.settings.notifMin, 0, 0);
-  if (target <= now) {
-    // catch-up: remind now if not already reminded today
-    if (state.settings.lastNotifiedDate !== todayStr()) {
-      state.settings.lastNotifiedDate = todayStr();
       saveState();
-      showWebNotification("📖 Time to memorize!", "Your daily verses are ready.");
-    }
-    return;
-  }
-  webNotifTimer = setTimeout(() => {
-    showWebNotification("📖 Time to memorize!", "Your daily verses are ready.");
-    state.settings.lastNotifiedDate = todayStr();
-    saveState();
-    scheduleWebReminder(); // next day
-  }, target - now);
-}
-
-/* Android bridge: persist reminder settings into the native app on launch */
-function syncAndroidBridge() {
-  if (window.AndroidBridge && typeof window.AndroidBridge.setReminder === "function") {
-    window.AndroidBridge.setReminder(!!state.settings.notifEnabled, state.settings.notifHour, state.settings.notifMin);
-  }
-}
-
-/* ---------- theme ---------- */
-function isDark() {
-  if (state.settings.theme === "dark") return true;
-  if (state.settings.theme === "light") return false;
-  return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-}
-/* Material You dynamic color: ask the Android shell for a wallpaper-tinted
-   palette. Without the bridge (plain browser) the built-in M3 baseline is used. */
-function applyDynamicColors() {
-  if (!window.AndroidBridge || typeof window.AndroidBridge.getDynamicPalette !== "function") return;
-  let p;
-  try { p = JSON.parse(window.AndroidBridge.getDynamicPalette()); } catch (e) { return; }
-  if (!p || !p.available) return;
-  let css = 'html[data-theme="light"]{';
-  for (const k in p.light) css += k + ":" + p.light[k] + ";";
-  css += '}' + 'html[data-theme="dark"]{';
-  for (const k in p.dark) css += k + ":" + p.dark[k] + ";";
-  css += "}";
-  let el = document.getElementById("dynamic-theme");
-  if (!el) {
-    el = document.createElement("style");
-    el.id = "dynamic-theme";
-    document.head.appendChild(el);
-  }
-  el.textContent = css;
-}
-function applyTextSize() {
-  const size = state.settings.textSize === "small" || state.settings.textSize === "large"
-    ? state.settings.textSize : "normal";
-  document.documentElement.setAttribute("data-verse-size", size);
-}
-function applyTheme() {
-  const dark = isDark();
-  document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
-  const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.content = dark ? "#1D1B20" : "#FEF7FF";
-  // Theme the Android system bars to match (no-op in a plain browser).
-  if (window.AndroidBridge && typeof window.AndroidBridge.setStatusBarColor === "function") {
-    try { window.AndroidBridge.setStatusBarColor(dark); } catch (e) { /* ignore */ }
-  }
-}
-if (window.matchMedia) {
-  try {
-    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
-      if (state.settings.theme === "system") applyTheme();
+      toast('Day 1 complete \u2014 Stage 2 unlocks tomorrow');
+      goBack();
     });
-  } catch (e) { /* older browsers */ }
+    return node;
+  }
+
+  // ---- fill-in-the-blank modes ----
+  if (mode === 'stage') session.hiddenArr = drawRound(v, { persist: true });
+  else if (mode === 'review') session.hiddenArr = reviewHidden(v);
+  else session.hiddenArr = drawExtraRound(v);
+  session.hiddenArr.forEach(function (i) { session.hidden[i] = true; });
+
+  var pct = Math.round(stagePercent(v.stage) * 100);
+  var banner;
+  if (mode === 'stage') {
+    banner = '<div class="card banner"><div class="b-text">Stage ' + v.stage + ' \u2014 ' + pct + '% of words hidden. Round ' +
+      Math.min(v.rounds + 1, ROUNDS_PER_STAGE) + ' of ' + ROUNDS_PER_STAGE + ' today.</div>' + dotsHtml(v) + '</div>';
+  } else if (mode === 'review') {
+    banner = '<div class="card banner"><div class="b-text">Memorized! Daily review \u2014 type the whole verse from memory.</div></div>';
+  } else {
+    banner = '<div class="card banner"><div class="b-text">Extra practice \u2014 doesn\u2019t count toward today\u2019s stage.</div></div>';
+  }
+
+  node.innerHTML =
+    topbar(mode === 'review' ? 'Daily review' : (mode === 'extra' ? 'Extra practice' : 'Practice'), true) +
+    '<div class="practice-grid">' +
+      '<div class="p-left">' +
+        banner +
+        '<div class="card"><div class="verse-text" id="pvbody"></div>' +
+        '<p class="muted small" style="margin-top:12px">' + esc(refLabel(v.translation, v.abbrev, v.chapter, v.verse)) + '</p></div>' +
+      '</div>' +
+      '<div class="p-right">' +
+        '<div class="card" id="pactions"></div>' +
+        '<p class="msg" id="pmsg" aria-live="polite"></p>' +
+      '</div>' +
+    '</div>';
+  wireBack(node);
+
+  renderPracticeBody(node);
+  renderPracticeActions(node);
+
+  // Degenerate verse: no hideable words -> the round finishes immediately.
+  if (session.hiddenArr.length === 0) {
+    setTimeout(function () { completeRound(false); }, 0);
+  }
+  return node;
 }
 
-/* ---------- home tiles ---------- */
-document.getElementById("todayTile").addEventListener("click", () => showScreen("today"));
-document.getElementById("versesTile").addEventListener("click", () => showScreen("verses"));
-document.getElementById("addTile").addEventListener("click", () => openAdd());
-document.getElementById("browseTile").addEventListener("click", () => openBrowse());
-document.getElementById("settingsTile").addEventListener("click", () => showScreen("settings"));
-document.getElementById("versesAddBtn").addEventListener("click", () => openAdd());
-document.getElementById("welcomeStart").addEventListener("click", () => {
-  state.settings.firstRun = false; saveState();
-  showScreen("home", false); navStack.length = 0;
-});
-document.getElementById("welcomeHelp").addEventListener("click", () => showScreen("help"));
-
-/* ---------- init ---------- */
-applyDynamicColors();
-applyTextSize();
-applyTheme();
-syncAndroidBridge();
-scheduleWebReminder();
-if (state.settings.firstRun) {
-  showScreen("welcome", false);
-} else {
-  showScreen("home", false);
+function dotsHtml(v) {
+  var out = '<div class="dots" aria-hidden="true">';
+  for (var i = 0; i < ROUNDS_PER_STAGE; i++) {
+    var cls = i < v.rounds ? 'done' : (i === Math.min(v.rounds, ROUNDS_PER_STAGE - 1) ? 'cur' : '');
+    out += '<i class="' + cls + '"></i>';
+  }
+  return out + '</div>';
 }
 
-/* service worker (offline PWA support) */
-if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-  navigator.serviceWorker.register("sw.js").catch(() => {});
+function renderPracticeBody(rootEl) {
+  var body = (rootEl || document.getElementById('app')).querySelector('#pvbody');
+  if (!body || !session) return;
+  var html = session.tokens.map(function (tok, i) {
+    if (session.hidden[i]) {
+      var w = Math.max(3, tok.core.length + 1);
+      return '<span class="tok">' + esc(tok.pre) +
+        '<input class="blank" type="text" data-i="' + i + '" style="width:' + w + 'ch"' +
+        ' autocomplete="off" autocapitalize="off" spellcheck="false"' +
+        ' aria-label="Hidden word ' + (i + 1) + '">' +
+        esc(tok.post) + '</span>';
+    }
+    return '<span class="tok">' + esc(tok.pre + tok.core + tok.post) + '</span>';
+  }).join(' ');
+  body.innerHTML = html;
+  session.inputs = [];
+  $all(body, '.blank').forEach(function (inp) {
+    var i = parseInt(inp.getAttribute('data-i'), 10);
+    session.inputs[i] = inp;
+    inp.addEventListener('input', function () {
+      inp.classList.remove('wrong');
+      setMsg('', '');
+    });
+  });
 }
+
+function renderPracticeActions(rootEl) {
+  var actions = (rootEl || document.getElementById('app')).querySelector('#pactions');
+  if (!actions || !session) return;
+  if (session.roundDone) return; // success panel already rendered
+  var html = '';
+  if (session.mode === 'extra') {
+    html = '<div class="btn-row">' +
+      '<button type="button" class="btn btn-primary" data-act="check">Check</button>' +
+      '<button type="button" class="btn" data-act="show">Show answer</button>' +
+      '</div>';
+  } else if (session.mode === 'review') {
+    html = '<div class="btn-row">' +
+      '<button type="button" class="btn btn-primary" data-act="check">Check</button>' +
+      '<button type="button" class="btn" data-act="show">Show answer</button>' +
+      '</div>';
+  } else {
+    html = '<div class="btn-row">' +
+      '<button type="button" class="btn btn-primary" data-act="check">Check</button>' +
+      '<button type="button" class="btn" data-act="show">Show answers</button>' +
+      '</div>' +
+      '<button type="button" class="btn btn-ghost btn-block" data-act="leave" style="margin-top:10px">Leave practice</button>';
+  }
+  actions.innerHTML = html;
+  var check = actions.querySelector('[data-act="check"]');
+  var show = actions.querySelector('[data-act="show"]');
+  var leave = actions.querySelector('[data-act="leave"]');
+  if (check) check.addEventListener('click', onCheck);
+  if (show) show.addEventListener('click', onShowAnswers);
+  if (leave) leave.addEventListener('click', goBack);
+}
+
+function setMsg(text, cls) {
+  var m = $('#app', '#pmsg');
+  if (!m) return;
+  m.textContent = text;
+  m.className = 'msg' + (cls ? ' ' + cls : '');
+}
+
+function onCheck() {
+  if (!session || session.roundDone) return;
+  var filled = 0, wrong = 0;
+  session.hiddenArr.forEach(function (i) {
+    var inp = session.inputs[i];
+    var val = inp ? String(inp.value || '') : '';
+    var hasInput = val.trim() !== '';
+    if (hasInput) filled++;
+    var ok = hasInput && normalizeWord(val) === normalizeWord(session.tokens[i].core);
+    if (ok) {
+      if (inp) { inp.classList.add('correct'); inp.classList.remove('wrong'); inp.disabled = true; }
+    } else {
+      wrong++;
+      if (inp) inp.classList.add('wrong');
+    }
+  });
+  if (filled === 0) { setMsg('Fill in every blank, then press Check.', 'err'); return; }
+  if (wrong === 0) { completeRound(false); return; }
+  setMsg(wrong + (wrong === 1 ? ' word still wrong' : ' words still wrong') + ' \u2014 check the red boxes and try again.', 'err');
+}
+
+function onShowAnswers() {
+  if (!session || session.roundDone) return;
+  session.hiddenArr.forEach(function (i) {
+    var inp = session.inputs[i];
+    if (inp) {
+      inp.value = session.tokens[i].core;
+      inp.classList.add('correct');
+      inp.classList.remove('wrong');
+      inp.disabled = true;
+    }
+  });
+  completeRound(true);
+}
+
+function completeRound(answersShown) {
+  if (!session || session.roundDone) return;
+  session.roundDone = true;
+  var v = state.verses[session.id];
+  if (!v) return;
+  var t = todayStr();
+  var note = answersShown ? ' (answers were shown)' : '';
+  var actions = $('#app', '#pactions');
+  var html = '';
+
+  if (session.mode === 'stage') {
+    v.used = (v.used || []).concat(session.hiddenArr);
+    v.rounds += 1;
+    if (v.rounds >= ROUNDS_PER_STAGE) v.stageDoneDate = t;
+    if (v.rounds >= ROUNDS_PER_STAGE && v.stage >= STAGES_TOTAL) {
+      v.completed = true;
+      v.completedAt = t;
+    }
+    saveState();
+    if (v.rounds < ROUNDS_PER_STAGE) {
+      html = '<p class="msg ok" style="margin:0">Round ' + v.rounds + ' of ' + ROUNDS_PER_STAGE + ' complete!' + note + '</p>' +
+        '<div class="btn-row" style="margin-top:12px">' +
+        '<button type="button" class="btn btn-primary" data-act="next">Next round \u203a</button>' +
+        '<button type="button" class="btn btn-ghost" data-act="done">Done for now</button></div>';
+    } else if (v.completed) {
+      html = '<p class="msg ok" style="margin:0">Verse memorized! Your daily full-verse review starts tomorrow.' + note + '</p>' +
+        '<button type="button" class="btn btn-primary btn-block" data-act="done" style="margin-top:12px">Done for today</button>';
+    } else {
+      var nextPct = Math.round(stagePercent(v.stage + 1) * 100);
+      html = '<p class="msg ok" style="margin:0">Stage ' + v.stage + ' complete \u2014 all ' + ROUNDS_PER_STAGE +
+        ' rounds! Stage ' + (v.stage + 1) + ' (' + nextPct + '% hidden) unlocks tomorrow.' + note + '</p>' +
+        '<button type="button" class="btn btn-primary btn-block" data-act="done" style="margin-top:12px">Done for today</button>';
+    }
+  } else if (session.mode === 'review') {
+    v.lastReviewDate = t;
+    saveState();
+    html = '<p class="msg ok" style="margin:0">Review complete for today! See you tomorrow.' + note + '</p>' +
+      '<div class="btn-row" style="margin-top:12px">' +
+      '<button type="button" class="btn btn-primary" data-act="done">Done</button>' +
+      '<button type="button" class="btn btn-ghost" data-act="again">Review again anyway</button></div>';
+  } else {
+    html = '<p class="msg ok" style="margin:0">Round complete!' + note + '</p>' +
+      '<div class="btn-row" style="margin-top:12px">' +
+      '<button type="button" class="btn btn-primary" data-act="again">Another round</button>' +
+      '<button type="button" class="btn btn-ghost" data-act="done">Done</button></div>';
+  }
+  if (actions) {
+    actions.innerHTML = html;
+    var next = actions.querySelector('[data-act="next"]');
+    var done = actions.querySelector('[data-act="done"]');
+    var again = actions.querySelector('[data-act="again"]');
+    if (next) next.addEventListener('click', function () {
+      var vv = state.verses[session.id];
+      session.hiddenArr = drawRound(vv, { persist: true });
+      session.hidden = {};
+      session.hiddenArr.forEach(function (i) { session.hidden[i] = true; });
+      session.roundDone = false;
+      renderPracticeBody(document.getElementById('app'));
+      renderPracticeActions(document.getElementById('app'));
+      var bannerCard = $('#app', '.banner');
+      if (bannerCard && vv) bannerCard.innerHTML = '<div class="b-text">Stage ' + vv.stage + ' \u2014 ' +
+        Math.round(stagePercent(vv.stage) * 100) + '% of words hidden. Round ' +
+        Math.min(vv.rounds + 1, ROUNDS_PER_STAGE) + ' of ' + ROUNDS_PER_STAGE + ' today.</div>' + dotsHtml(vv);
+      setMsg('', '');
+    });
+    if (done) done.addEventListener('click', goBack);
+    if (again) again.addEventListener('click', function () {
+      var vv = state.verses[session.id];
+      session.mode = 'extra';
+      session.hiddenArr = drawExtraRound(vv);
+      session.hidden = {};
+      session.hiddenArr.forEach(function (i) { session.hidden[i] = true; });
+      session.roundDone = false;
+      renderPracticeBody(document.getElementById('app'));
+      renderPracticeActions(document.getElementById('app'));
+      var bannerCard = $('#app', '.banner');
+      if (bannerCard) bannerCard.innerHTML = '<div class="b-text">Extra practice \u2014 doesn\u2019t count toward today\u2019s stage.</div>';
+      setMsg('', '');
+    });
+  }
+}
+
+// ---------------------------------------------------------------- my verses
+function viewVerses() {
+  var t = todayStr();
+  var ids = Object.keys(state.verses).sort(function (a, b) {
+    return (state.verses[b].addedAt || 0) - (state.verses[a].addedAt || 0);
+  });
+  var node = document.createElement('section');
+  node.className = 'screen';
+  var html = topbar('My verses', true);
+  if (!ids.length) {
+    html += '<div class="empty"><div class="big">No verses yet</div>' +
+      '<p>Start with a verse you long to remember.</p>' +
+      '<button type="button" class="btn btn-primary" data-act="add" style="margin-top:14px">Add a verse</button></div>';
+  } else {
+    html += '<div class="list">';
+    ids.forEach(function (id) {
+      var v = state.verses[id];
+      html += '<button type="button" class="list-item" data-id="' + esc(id) + '">' + verseEntryHtml(v, t) + '</button>';
+    });
+    html += '</div>';
+  }
+  node.innerHTML = html;
+  wireBack(node);
+  var addBtn = node.querySelector('[data-act="add"]');
+  if (addBtn) addBtn.addEventListener('click', function () { navigate('add'); });
+  $all(node, '.list-item').forEach(function (b) {
+    b.addEventListener('click', function () { navigate('detail', { id: b.getAttribute('data-id') }); });
+  });
+  return node;
+}
+
+// ---------------------------------------------------------------- verse detail
+function viewDetail(params) {
+  var v = state.verses[params.id];
+  var node = document.createElement('section');
+  node.className = 'screen';
+  if (!v) {
+    node.innerHTML = topbar('Verse', true) + '<div class="empty">That verse is no longer in your list.</div>';
+    wireBack(node);
+    return node;
+  }
+  var t = todayStr();
+  if (advanceIfDue(v, t)) saveState();
+  var locked = lockedToday(v, t);
+  var mainLabel, mainMode = null, mainLocked = locked;
+  if (mainLocked) mainLabel = 'Done today';
+  else if (v.completed) mainLabel = v.lastReviewDate === t ? 'Review again' : 'Daily review';
+  else if (v.stage === 1) mainLabel = 'Start Day 1';
+  else mainLabel = 'Practice now';
+  if (!mainLocked) mainMode = practiceTarget(v);
+
+  var stageBadge = v.completed
+    ? '<span class="badge done">Memorized</span>'
+    : '<span class="badge">Stage ' + v.stage + ' of ' + STAGES_TOTAL + '</span>';
+
+  node.innerHTML =
+    topbar(refLabel(v.translation, v.abbrev, v.chapter, v.verse), true) +
+    '<div class="card">' +
+    '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
+    '<span class="badge' + (v.completed ? ' done' : '') + '">' + esc(v.translation.toUpperCase()) + (v.completed ? ' \u00b7 done' : '') + '</span>' +
+    stageBadge + '</div>' +
+    '<p class="verse-text" style="margin-top:14px">' + esc(verseText(v.translation, v.abbrev, v.chapter, v.verse)) + '</p>' +
+    progressLine(verseProgressPct(v)) +
+    '<p class="statusline">' + esc(statusLabel(v, t)) + '</p>' +
+    '</div>' +
+    '<button type="button" class="btn btn-primary btn-block" data-act="main">' + esc(mainLabel) + '</button>' +
+    '<div class="btn-row" style="margin-top:10px">' +
+    (v.skippedDate === t
+      ? '<button type="button" class="btn btn-ghost" data-act="unskip">Undo skip</button>'
+      : '<button type="button" class="btn btn-ghost" data-act="skip">Skip today</button>') +
+    '<button type="button" class="btn btn-danger" data-act="delete">Delete</button>' +
+    '</div>';
+  wireBack(node);
+
+  var main = node.querySelector('[data-act="main"]');
+  if (main) main.addEventListener('click', function () {
+    if (mainLocked) navigate('locked', { id: v.id });
+    else navigate('practice', { id: v.id, mode: mainMode });
+  });
+  var skip = node.querySelector('[data-act="skip"]');
+  if (skip) skip.addEventListener('click', function () {
+    v.skippedDate = t; saveState(); render(); toast('Skipped today \u2014 back tomorrow');
+  });
+  var unskip = node.querySelector('[data-act="unskip"]');
+  if (unskip) unskip.addEventListener('click', function () {
+    v.skippedDate = null; saveState(); render(); toast('Back on for today');
+  });
+  var del = node.querySelector('[data-act="delete"]');
+  if (del) del.addEventListener('click', function () {
+    confirmModal('Delete this verse?', refLabel(v.translation, v.abbrev, v.chapter, v.verse) + ' and all of its progress will be removed.', 'Delete', function () {
+      delete state.verses[v.id];
+      saveState();
+      navigate('home');
+      toast('Verse deleted');
+    });
+  });
+  return node;
+}
+
+// ---------------------------------------------------------------- add a verse
+function verseListFor(tr, bookIndex) {
+  var books = bibleData()[tr];
+  var b = books[bookIndex];
+  if (!b) return [];
+  return b.chapters;
+}
+
+function viewAdd() {
+  var st = addScreenState;
+  var books = bibleData()[st.tr];
+  var book = books[st.bookIndex];
+  var chapters = book ? book.chapters : [];
+  if (st.chapter > chapters.length) st.chapter = Math.max(1, chapters.length);
+  var node = document.createElement('section');
+  node.className = 'screen';
+
+  var chapterOpts = '';
+  for (var c = 1; c <= chapters.length; c++) chapterOpts += '<option value="' + c + '"' + (c === st.chapter ? ' selected' : '') + '>Chapter ' + c + '</option>';
+  var bookOpts = '';
+  books.forEach(function (b, i) {
+    bookOpts += '<option value="' + i + '"' + (i === st.bookIndex ? ' selected' : '') + '>' + esc(b.name) + '</option>';
+  });
+
+  // checklist rows (skip empty/merged verses silently)
+  var rows = '';
+  var chArr = chapters[st.chapter - 1] || [];
+  chArr.forEach(function (text, vi) {
+    if (text === '') return;
+    var id = verseId(st.tr, book.abbrev, st.chapter, vi + 1);
+    var checked = st.checked[id] ? ' checked' : '';
+    var preview = text.length > 60 ? text.slice(0, 60) + '\u2026' : text;
+    rows += '<label class="check-row"><input type="checkbox" data-id="' + esc(id) + '"' + checked + '>' +
+      '<span class="cnum">' + (vi + 1) + '</span><span class="ctext">' + esc(preview) + '</span></label>';
+  });
+
+  var checkedCount = 0, dupCount = 0;
+  Object.keys(st.checked).forEach(function (id) {
+    if (!st.checked[id]) return;
+    checkedCount++;
+    if (state.verses[id]) dupCount++;
+  });
+  var newCount = checkedCount - dupCount;
+  var confirmLabel = checkedCount === 0
+    ? 'Add verses to memorize'
+    : (newCount > 0 ? 'Add ' + newCount + (newCount === 1 ? ' verse' : ' verses') + ' to memorize'
+      : 'All checked are already saved');
+
+  node.innerHTML =
+    topbar('Add a verse', true) +
+    '<div class="card">' +
+    '<div class="seg" role="group" aria-label="Translation">' +
+    '<button type="button" data-tr="bsb"' + (st.tr === 'bsb' ? ' aria-pressed="true"' : ' aria-pressed="false"') + '>BSB</button>' +
+    '<button type="button" data-tr="web"' + (st.tr === 'web' ? ' aria-pressed="true"' : ' aria-pressed="false"') + '>WEB</button>' +
+    '</div>' +
+    '<div class="field"><label for="refsearch">Reference search</label>' +
+    '<div class="rowline"><input type="text" id="refsearch" placeholder="e.g. John 3:16, Psalm 23:1-4, Romans 8">' +
+    '<button type="button" class="btn" data-act="find" style="flex:none">Find</button></div></div>' +
+    '<p class="msg" id="searchmsg">' + (st.searchMsg ? esc(st.searchMsg) : '') + '</p>' +
+    '<div class="rowline">' +
+    '<div class="field"><label for="booksel">Book</label><select id="booksel">' + bookOpts + '</select></div>' +
+    '<div class="field"><label for="chapsel">Chapter</label><select id="chapsel">' + chapterOpts + '</select></div>' +
+    '</div>' +
+    '<div class="btn-row" style="margin-bottom:8px">' +
+    '<button type="button" class="btn btn-ghost" data-act="selectall" style="flex:none">Select all</button>' +
+    '<button type="button" class="btn btn-ghost" data-act="clearsel" style="flex:none">Clear</button>' +
+    '</div>' +
+    '<div class="scrollbox" id="vlist">' + rows + '</div>' +
+    '<button type="button" class="btn btn-primary btn-block" data-act="confirm" style="margin-top:14px"' + (checkedCount === 0 ? ' disabled' : '') + '>' + esc(confirmLabel) + '</button>' +
+    '</div>';
+  wireBack(node);
+  var refInput0 = node.querySelector('#refsearch');
+  if (refInput0 && st.searchText) refInput0.value = st.searchText;
+  $all(node, '[data-tr]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      st.tr = b.getAttribute('data-tr');
+      render();
+    });
+  });
+  var bookSel = node.querySelector('#booksel');
+  var chapSel = node.querySelector('#chapsel');
+  if (bookSel) bookSel.addEventListener('change', function () { st.bookIndex = parseInt(bookSel.value, 10) || 0; st.chapter = 1; st.searchMsg = null; render(); });
+  if (chapSel) chapSel.addEventListener('change', function () { st.chapter = parseInt(chapSel.value, 10) || 1; render(); });
+  $all(node, '.check-row input').forEach(function (inp) {
+    inp.addEventListener('change', function () {
+      st.checked[inp.getAttribute('data-id')] = inp.checked;
+      render();
+    });
+  });
+  var findAll = node.querySelector('[data-act="selectall"]');
+  if (findAll) findAll.addEventListener('click', function () {
+    var chArr2 = chapters[st.chapter - 1] || [];
+    chArr2.forEach(function (text, vi) {
+      if (text === '') return;
+      st.checked[verseId(st.tr, book.abbrev, st.chapter, vi + 1)] = true;
+    });
+    render();
+  });
+  var clearSel = node.querySelector('[data-act="clearsel"]');
+  if (clearSel) clearSel.addEventListener('click', function () {
+    st.checked = {};
+    st.searchMsg = null;
+    render();
+  });
+  var find = node.querySelector('[data-act="find"]');
+  var refInput = node.querySelector('#refsearch');
+  function doFind() {
+    var res = parseReference(refInput ? refInput.value : '');
+    if (res.error) { st.searchMsg = res.error; render(); return; }
+    st.bookIndex = bibleData()[st.tr].findIndex(function (b) { return b.abbrev === res.abbrev; });
+    if (st.bookIndex < 0) st.bookIndex = 0;
+    st.chapter = res.chapter;
+    var skippedEmpty = 0;
+    res.verses.forEach(function (vn) {
+      var text = verseText(st.tr, res.abbrev, res.chapter, vn);
+      if (text === '') { skippedEmpty++; return; } // merged/omitted verse: don't check
+      st.checked[verseId(st.tr, res.abbrev, res.chapter, vn)] = true;
+    });
+    var found = res.verses.length - skippedEmpty;
+    st.searchMsg = 'Found ' + refLabel(st.tr, res.abbrev, res.chapter, res.verses[0]) +
+      (res.verses.length > 1 ? ' \u2013 ' + res.verses.length + ' verses' : '') +
+      ' \u2014 checked ' + found + (found === 1 ? ' verse.' : ' verses.') +
+      (skippedEmpty ? ' ' + skippedEmpty + ' merged/omitted verse' + (skippedEmpty === 1 ? '' : 's') + ' skipped.' : '');
+    render();
+    try {
+      var first = $('#app', '.check-row input:checked');
+      if (first && first.scrollIntoView) first.scrollIntoView({ block: 'center' });
+    } catch (e) {}
+  }
+  if (find) find.addEventListener('click', doFind);
+  if (refInput) {
+    refInput.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') doFind(); });
+    refInput.addEventListener('input', function () { st.searchText = refInput.value; });
+  }
+
+  var confirm = node.querySelector('[data-act="confirm"]');
+  if (confirm) confirm.addEventListener('click', function () {
+    var ids = Object.keys(st.checked).filter(function (id) { return st.checked[id]; });
+    var added = 0, dups = 0;
+    ids.forEach(function (id) {
+      if (state.verses[id]) { dups++; return; }
+      var parts = id.split(':');
+      if (parts.length !== 4) return;
+      state.verses[id] = makeVerse(parts[0], parts[1], parseInt(parts[2], 10), parseInt(parts[3], 10));
+      added++;
+    });
+    if (added || dups) saveState();
+    st.checked = {};
+    st.searchMsg = null;
+    navigate('home');
+    if (added > 0) toast('Added ' + added + (added === 1 ? ' verse' : ' verses') + (dups ? ' \u00b7 ' + dups + ' already saved' : '') + ' \u2014 Day 1 ready!');
+    else if (dups > 0) toast('All ' + dups + (dups === 1 ? ' verse' : ' verses') + ' already saved');
+  });
+  return node;
+}
+
+// ---------------------------------------------------------------- browse the Bible
+function viewBrowse() {
+  var st = browseState;
+  var books = bibleData()[st.tr];
+  var totalChapters = books.reduce(function (s, b) { return s + b.chapters.length; }, 0);
+  var flat = [];
+  books.forEach(function (b, bi) {
+    b.chapters.forEach(function (_, ci) { flat.push({ bi: bi, ci: ci }); });
+  });
+  var cur = -1;
+  for (var i = 0; i < flat.length; i++) if (flat[i].bi === st.bookIndex && flat[i].ci === st.chapter - 1) { cur = i; break; }
+  var book = books[st.bookIndex];
+  var chapters = book ? book.chapters : [];
+
+  var node = document.createElement('section');
+  node.className = 'screen';
+  var chapterOpts = '';
+  for (var c = 1; c <= chapters.length; c++) chapterOpts += '<option value="' + c + '"' + (c === st.chapter ? ' selected' : '') + '>Chapter ' + c + '</option>';
+  var bookOpts = '';
+  books.forEach(function (b, i) {
+    bookOpts += '<option value="' + i + '"' + (i === st.bookIndex ? ' selected' : '') + '>' + esc(b.name) + '</option>';
+  });
+  var rows = '';
+  (chapters[st.chapter - 1] || []).forEach(function (text, vi) {
+    if (text === '') return; // merged/omitted: skip silently
+    rows += '<div class="verse-row"><span class="vnum">' + (vi + 1) + '</span>' +
+      '<span class="vtext">' + esc(text) + '</span>' +
+      '<button type="button" class="addbtn" data-id="' + esc(verseId(st.tr, book.abbrev, st.chapter, vi + 1)) + '" aria-label="Add verse ' + (vi + 1) + '">+</button></div>';
+  });
+
+  node.innerHTML =
+    topbar('Browse the Bible', true) +
+    '<div class="card">' +
+    '<div class="seg" role="group" aria-label="Translation">' +
+    '<button type="button" data-tr="bsb"' + (st.tr === 'bsb' ? ' aria-pressed="true"' : ' aria-pressed="false"') + '>BSB</button>' +
+    '<button type="button" data-tr="web"' + (st.tr === 'web' ? ' aria-pressed="true"' : ' aria-pressed="false"') + '>WEB</button>' +
+    '</div>' +
+    '<div class="rowline">' +
+    '<div class="field"><label for="booksel">Book</label><select id="booksel">' + bookOpts + '</select></div>' +
+    '<div class="field"><label for="chapsel">Chapter</label><select id="chapsel">' + chapterOpts + '</select></div>' +
+    '</div>' +
+    '<div class="btn-row">' +
+    '<button type="button" class="btn btn-ghost" data-act="prev"' + (cur <= 0 ? ' disabled' : '') + ' style="flex:none">\u2039 Previous</button>' +
+    '<button type="button" class="btn btn-ghost" data-act="next"' + (cur >= totalChapters - 1 ? ' disabled' : '') + ' style="flex:none">Next \u203a</button>' +
+    '</div></div>' +
+    '<div class="card"><h2>' + esc(book ? book.name : '') + ' ' + st.chapter + ' <span class="badge">' + esc(st.tr.toUpperCase()) + '</span></h2>' +
+    '<div>' + rows + '</div></div>';
+  wireBack(node);
+
+  $all(node, '[data-tr]').forEach(function (b) {
+    b.addEventListener('click', function () { st.tr = b.getAttribute('data-tr'); st.bookIndex = 0; st.chapter = 1; render(); });
+  });
+  var bookSel = node.querySelector('#booksel');
+  var chapSel = node.querySelector('#chapsel');
+  if (bookSel) bookSel.addEventListener('change', function () { st.bookIndex = parseInt(bookSel.value, 10) || 0; st.chapter = 1; render(); });
+  if (chapSel) chapSel.addEventListener('change', function () { st.chapter = parseInt(chapSel.value, 10) || 1; render(); });
+  var prev = node.querySelector('[data-act="prev"]');
+  var next = node.querySelector('[data-act="next"]');
+  function goto(delta) {
+    var ni = cur + delta;
+    if (ni < 0 || ni >= flat.length) return;
+    st.bookIndex = flat[ni].bi;
+    st.chapter = flat[ni].ci + 1;
+    render();
+  }
+  if (prev) prev.addEventListener('click', function () { goto(-1); });
+  if (next) next.addEventListener('click', function () { goto(1); });
+  $all(node, '.addbtn').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var id = b.getAttribute('data-id');
+      if (state.verses[id]) { toast('Already in your verses'); return; }
+      var parts = id.split(':');
+      state.verses[id] = makeVerse(parts[0], parts[1], parseInt(parts[2], 10), parseInt(parts[3], 10));
+      saveState();
+      toast('Added ' + refLabel(parts[0], parts[1], parseInt(parts[2], 10), parseInt(parts[3], 10)) + ' \u2014 Day 1 ready!');
+    });
+  });
+  return node;
+}
+
+// ---------------------------------------------------------------- settings
+function notifPermission() {
+  try {
+    if (androidBridge()) return 'granted'; // the native shell posts the reminder itself
+    if (typeof Notification === 'undefined' || !Notification) return 'unsupported';
+    return Notification.permission || 'default';
+  } catch (e) { return 'unsupported'; }
+}
+
+function reminderStatusHtml() {
+  var s = state.settings;
+  var time = pad2(s.notifHour) + ':' + pad2(s.notifMin);
+  var perm = notifPermission();
+  if (!s.notifEnabled) return 'Reminders are off. Turn them on for a gentle daily nudge.';
+  if (perm === 'unsupported') return 'This browser doesn\u2019t support notifications \u2014 reminders can\u2019t appear.';
+  if (perm === 'denied') return 'Notifications are blocked, so reminders may not appear. You can change this in your browser settings.';
+  if (perm === 'default') return 'Reminders are on at ' + time + '. Tap Allow so they can appear.';
+  return 'You\u2019ll be reminded every day at ' + time + '. If you miss it, the app reminds you the next time you open it.';
+}
+
+function viewSettings() {
+  var s = state.settings;
+  var node = document.createElement('section');
+  node.className = 'screen';
+  var timeVal = pad2(s.notifHour) + ':' + pad2(s.notifMin);
+  node.innerHTML =
+    topbar('Settings & help', true) +
+    '<div class="card"><h2>Appearance</h2>' +
+    '<div class="seg" role="group" aria-label="Theme">' +
+    ['system', 'light', 'dark'].map(function (m) {
+      return '<button type="button" data-theme="' + m + '"' + (s.theme === m ? ' aria-pressed="true"' : ' aria-pressed="false"') + '>' +
+        (m === 'system' ? 'System' : m === 'light' ? 'Light' : 'Dark') + '</button>';
+    }).join('') +
+    '</div>' +
+    '<div class="seg" role="group" aria-label="Verse text size" style="margin-top:4px">' +
+    ['small', 'normal', 'large'].map(function (z) {
+      return '<button type="button" data-size="' + z + '"' + (s.textSize === z ? ' aria-pressed="true"' : ' aria-pressed="false"') + '>' +
+        (z === 'small' ? 'Small' : z === 'normal' ? 'Normal' : 'Large') + '</button>';
+    }).join('') +
+    '</div></div>' +
+    '<div class="card"><h2>Daily reminder</h2>' +
+    '<div class="switchrow"><span class="small">Remind me every day</span>' +
+    '<span class="switch"><input type="checkbox" id="notiftoggle"' + (s.notifEnabled ? ' checked' : '') + '><span class="track"></span></span></div>' +
+    '<div class="field"><label for="notiftime">Reminder time</label><input type="time" id="notiftime" value="' + timeVal + '"' + (s.notifEnabled ? '' : ' disabled') + '></div>' +
+    '<p class="statusline" id="notifstatus">' + esc(reminderStatusHtml()) + '</p>' +
+    '<button type="button" class="btn btn-ghost btn-block" id="allowbtn" style="display:none;margin-top:10px">Allow notifications</button>' +
+    '</div>' +
+    '<div class="card"><h2>Help</h2>' +
+    '<button type="button" class="btn btn-block" data-act="help">How it works</button></div>' +
+    '<div class="card"><h2>Reset all progress</h2>' +
+    '<p class="small muted">Every verse goes back to Day 1. Your verses stay; their progress resets.</p>' +
+    '<button type="button" class="btn btn-danger btn-block" data-act="reset" style="margin-top:10px">Reset all progress</button></div>' +
+    '<p class="about">Verse Memorizer \u00b7 BSB &amp; WEB (public domain)</p>';
+  wireBack(node);
+
+  $all(node, '[data-theme]').forEach(function (b) {
+    b.addEventListener('click', function () { s.theme = b.getAttribute('data-theme'); saveState(); applyTheme(); render(); });
+  });
+  $all(node, '[data-size]').forEach(function (b) {
+    b.addEventListener('click', function () { s.textSize = b.getAttribute('data-size'); saveState(); applyTheme(); render(); });
+  });
+  var toggle = node.querySelector('#notiftoggle');
+  if (toggle) toggle.addEventListener('change', function () {
+    s.notifEnabled = toggle.checked;
+    saveState();
+    androidSync();
+    var st = node.querySelector('#notifstatus');
+    if (st) st.textContent = reminderStatusHtml();
+    var ti = node.querySelector('#notiftime');
+    if (ti) ti.disabled = !s.notifEnabled;
+    updateAllowBtn();
+    if (s.notifEnabled) checkReminders();
+  });
+  var timeInput = node.querySelector('#notiftime');
+  if (timeInput) timeInput.addEventListener('change', function () {
+    var parts = String(timeInput.value || '').split(':');
+    s.notifHour = asInt(parts[0], 0, 23, 7);
+    s.notifMin = asInt(parts[1], 0, 59, 0);
+    saveState();
+    androidSync();
+    var st = node.querySelector('#notifstatus');
+    if (st) st.textContent = reminderStatusHtml();
+  });
+  updateAllowBtn();
+  var allow = node.querySelector('#allowbtn');
+  if (allow) allow.addEventListener('click', function () {
+    try {
+      var p = Notification.requestPermission(function (perm) {
+        var st = node.querySelector('#notifstatus');
+        if (st) st.textContent = reminderStatusHtml();
+        updateAllowBtn();
+        if (perm === 'granted') checkReminders();
+      });
+      if (p && p.then) p.then(function () {
+        var st = node.querySelector('#notifstatus');
+        if (st) st.textContent = reminderStatusHtml();
+        updateAllowBtn();
+      });
+    } catch (e) {}
+  });
+  var help = node.querySelector('[data-act="help"]');
+  if (help) help.addEventListener('click', function () { navigate('help'); });
+  var reset = node.querySelector('[data-act="reset"]');
+  if (reset) reset.addEventListener('click', function () {
+    confirmModal('Reset all progress?', 'Every verse returns to Day 1. This can\u2019t be undone.', 'Reset everything', function () {
+      var t = todayStr();
+      Object.keys(state.verses).forEach(function (id) {
+        var v = state.verses[id];
+        v.stage = 1; v.rounds = 0; v.stageStartDate = t; v.stageDoneDate = null;
+        v.completed = false; v.completedAt = null; v.lastReviewDate = null; v.skippedDate = null;
+        v.pool = []; v.used = []; v.poolStage = null;
+      });
+      saveState();
+      navigate('home');
+      toast('All progress reset \u2014 Day 1 for every verse');
+    });
+  });
+  return node;
+
+  function updateAllowBtn() {
+    var allow2 = node.querySelector('#allowbtn');
+    if (!allow2) return;
+    var perm = notifPermission();
+    allow2.style.display = (state.settings.notifEnabled && perm === 'default') ? '' : 'none';
+  }
+}
+
+// ---------------------------------------------------------------- help
+function viewHelp() {
+  var node = document.createElement('section');
+  node.className = 'screen';
+  node.innerHTML =
+    topbar('How it works', true) +
+    '<div class="card"><div class="helpblock"><h3>The 11-day staged method</h3>' +
+    '<p>Every verse gets an 11-day plan. Day 1 you simply read the verse and confirm you\u2019ve studied it. Days 2\u201311 are fill-in-the-blank: each day hides a little more (10% more each day, up to the whole verse on day 11). Each day has 5 short rounds \u2014 finishing them early just means \u201cdone for today\u201d; the next stage unlocks tomorrow, because sleep is when memory consolidates.</p></div>' +
+    '<div class="helpblock"><h3>Daily reviews</h3>' +
+    '<p>After day 11 the verse is memorized. From then on you type the whole verse from memory once a day. Reviews are gentle: miss a day and nothing is lost.</p></div>' +
+    '<div class="helpblock"><h3>Multiple verses</h3>' +
+    '<p>Add as many verses as you like. \u201cToday\u2019s practice\u201d always shows everything due, in either translation \u2014 the same verse can be memorized in BSB and WEB independently.</p></div>' +
+    '<div class="helpblock"><h3>Skipping a day</h3>' +
+    '<p>Life happens. \u201cSkip today\u201d parks a verse until tomorrow \u2014 no progress is lost, and the same stage resumes. You can undo a skip any time before tomorrow.</p></div>' +
+    '<div class="helpblock"><h3>Everything stays on your device</h3>' +
+    '<p>No account, no network calls. All progress lives in this browser\u2019s local storage, and the whole Bible is embedded in the app.</p></div></div>';
+  wireBack(node);
+  return node;
+}
+
+// ---------------------------------------------------------------- reminders
+function checkReminders() {
+  try {
+    var s = state.settings;
+    if (!s.notifEnabled) return;
+    if (androidBridge()) return; // native AlarmManager + catch-up on resume handle it
+    if (typeof Notification === 'undefined' || !Notification) return;
+    if (Notification.permission !== 'granted') return;
+    var now = new Date();
+    var mins = now.getHours() * 60 + now.getMinutes();
+    if (mins < s.notifHour * 60 + s.notifMin) return;
+    var t = todayStr();
+    if (s.lastNotifiedDate === t) return;
+    var n = new Notification('Verse Memorizer', {
+      body: 'Time for your daily verse practice. May it stick today.',
+      icon: 'icons/icon-192.png',
+    });
+    try { n.onclick = function () { try { window.focus(); } catch (e) {} }; } catch (e) {}
+    s.lastNotifiedDate = t;
+    saveState();
+    var st = document.querySelector('#notifstatus');
+    if (st) st.textContent = reminderStatusHtml();
+  } catch (e) { /* best-effort */ }
+}
+
+// ---------------------------------------------------------------- router
+var VIEWS = {
+  welcome: viewWelcome,
+  home: viewHome,
+  today: viewToday,
+  verses: viewVerses,
+  detail: viewDetail,
+  add: viewAdd,
+  browse: viewBrowse,
+  practice: viewPractice,
+  locked: viewLocked,
+  settings: viewSettings,
+  help: viewHelp,
+};
+
+var TAB_MAP = { today: 'today', verses: 'verses', detail: 'verses', add: 'add', browse: 'browse', settings: 'settings', help: 'settings', home: '' };
+function updateTabbar() {
+  try {
+    var bar = document.getElementById('tabbar');
+    if (!bar) return;
+    var top = navStack[navStack.length - 1];
+    var screen = top ? top.screen : 'home';
+    var hide = screen === 'practice' || screen === 'locked' || screen === 'welcome';
+    bar.style.display = hide ? 'none' : '';
+    var active = TAB_MAP[screen] || '';
+    var btns = bar.querySelectorAll('button[data-tab]');
+    for (var i = 0; i < btns.length; i++) {
+      if (btns[i].getAttribute('data-tab') === active) btns[i].classList.add('active');
+      else btns[i].classList.remove('active');
+    }
+  } catch (e) {}
+}
+
+function render() {
+  try {
+    var top = navStack[navStack.length - 1];
+    if (!top || !VIEWS[top.screen]) { navStack[navStack.length - 1] = { screen: 'home', params: {} }; top = navStack[navStack.length - 1]; }
+    var root = document.getElementById('app');
+    if (!root) return;
+    root.innerHTML = '';
+    var node = VIEWS[top.screen](top.params || {});
+    root.appendChild(node);
+    var heading = node.querySelector('h1');
+    if (heading) {
+      heading.setAttribute('tabindex', '-1');
+      try { heading.focus({ preventScroll: true }); } catch (e) { try { heading.focus(); } catch (e2) {} }
+    }
+    try { if (window.scrollTo) window.scrollTo(0, 0); } catch (e) {}
+    updateTabbar();
+  } catch (e) {
+    // Never leave a blank screen: fall back to home.
+    try {
+      navStack[navStack.length - 1] = { screen: 'home', params: {} };
+      var root2 = document.getElementById('app');
+      if (root2) { root2.innerHTML = ''; root2.appendChild(VIEWS.home({})); }
+    } catch (e2) {}
+  }
+}
+
+// ---------------------------------------------------------------- init
+function init() {
+  state = loadState();
+  applyTheme();
+  watchSystemTheme();
+  try {
+    var bar = document.getElementById('tabbar');
+    if (bar) {
+      var tabs = bar.querySelectorAll('button[data-tab]');
+      for (var i = 0; i < tabs.length; i++) {
+        (function (b) {
+          b.addEventListener('click', function () { navigate(b.getAttribute('data-tab')); });
+        })(tabs[i]);
+      }
+    }
+  } catch (e) {}
+  navStack = [{ screen: state.settings.firstRun ? 'welcome' : 'home', params: {} }];
+  try { if (typeof history !== 'undefined' && history.replaceState) history.replaceState({ d: 1 }, ''); } catch (e) {}
+  render();
+  try {
+    if (typeof setInterval === 'function') setInterval(checkReminders, 30000);
+    checkReminders();
+  } catch (e) {}
+  // Service worker: only over http(s) — plain file:// opens skip it gracefully.
+  try {
+    var proto = (typeof location !== 'undefined' && location.protocol) ? location.protocol : '';
+    if ((proto === 'http:' || proto === 'https:') && typeof navigator !== 'undefined' && navigator.serviceWorker) {
+      navigator.serviceWorker.register('sw.js').catch(function () {});
+    }
+  } catch (e) {}
+}
+
+// exposed for headless tests
+if (typeof window !== 'undefined') {
+  window.VM = {
+    STAGES_TOTAL: STAGES_TOTAL, ROUNDS_PER_STAGE: ROUNDS_PER_STAGE, STORAGE_KEY: STORAGE_KEY,
+    stagePercent: stagePercent, normalizeWord: normalizeWord, tokenize: tokenize,
+    verseText: verseText, refLabel: refLabel, findBook: findBook,
+    dueToday: dueToday, lockedToday: lockedToday, verseProgressPct: verseProgressPct,
+    statusLabel: statusLabel, advanceIfDue: advanceIfDue,
+    hideableIndices: hideableIndices, ensurePlan: ensurePlan, drawRound: drawRound,
+    drawExtraRound: drawExtraRound, reviewHidden: reviewHidden,
+    parseReference: parseReference, verseId: verseId, makeVerse: makeVerse,
+    defaultState: defaultState, loadState: loadState, saveState: saveState,
+    getState: getState, setState: setState,
+    todayStr: todayStr, tomorrowStr: tomorrowStr, shuffle: shuffle,
+    navigate: navigate, goBack: goBack, render: render,
+    getNavStack: function () { return navStack; },
+    getSession: function () { return session; },
+  };
+}
+
+try { init(); } catch (e) { if (typeof window !== 'undefined') window.__initError = e; }
+/*__APP_END__*/
 </script>
 </body>
 </html>

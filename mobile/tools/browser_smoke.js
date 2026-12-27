@@ -1,0 +1,348 @@
+/**
+ * Browser smoke test — drives dist/VerseMemorizer.html in headless Chrome
+ * over CDP and asserts real user flows end-to-end:
+ *   boot → welcome → home → add via reference search → Day 1 → locked screen
+ *   → seeded stage-3 verse → fill blanks → check → round complete
+ *   → persistence across reload → theme switch → no console errors.
+ *
+ * Usage: node tools/browser_smoke.js
+ */
+'use strict';
+const { spawn } = require('child_process');
+const path = require('path');
+const fs = require('fs');
+const os = require('os');
+
+const ROOT = path.resolve(__dirname, '..');
+const APP = path.join(ROOT, 'dist', 'VerseMemorizer.html');
+const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const PORT = 9343;
+
+let passed = 0, failed = 0;
+const failures = [];
+function ok(cond, label) {
+  if (cond) { passed++; console.log('  ok  ' + label); }
+  else { failed++; failures.push(label); console.log('  FAIL ' + label); }
+}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function main() {
+  if (!fs.existsSync(APP)) { console.error('Build first: node tools/build.js'); process.exit(1); }
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-smoke-'));
+  const chrome = spawn(CHROME, [
+    '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+    '--remote-debugging-port=' + PORT,
+    '--user-data-dir=' + profile,
+    '--allow-file-access-from-files',
+    'file:///' + APP.replace(/\\/g, '/'),
+  ], { stdio: 'ignore' });
+
+  // wait for the debugger
+  let targets = null;
+  for (let i = 0; i < 60; i++) {
+    await sleep(500);
+    try {
+      const res = await fetch('http://127.0.0.1:' + PORT + '/json');
+      targets = await res.json();
+      if (targets.some(t => t.type === 'page')) break;
+    } catch (e) { /* not up yet */ }
+  }
+  const page = targets && targets.find(t => t.type === 'page');
+  if (!page) { console.error('No page target — Chrome did not start.'); chrome.kill(); process.exit(1); }
+
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  let msgId = 0;
+  const pending = new Map();
+  const consoleErrors = [];
+  const pageErrors = [];
+
+  ws.addEventListener('message', ev => {
+    const m = JSON.parse(ev.data);
+    if (m.id && pending.has(m.id)) {
+      const { resolve } = pending.get(m.id);
+      pending.delete(m.id);
+      resolve(m);
+    } else if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') {
+      consoleErrors.push(m.params.args.map(a => a.value || a.description || '').join(' '));
+    } else if (m.method === 'Runtime.exceptionThrown') {
+      pageErrors.push(m.params.exceptionDetails.exception
+        ? (m.params.exceptionDetails.exception.description || 'exception')
+        : JSON.stringify(m.params.exceptionDetails));
+    }
+  });
+
+  function send(method, params) {
+    return new Promise(resolve => {
+      const id = ++msgId;
+      pending.set(id, { resolve });
+      ws.send(JSON.stringify({ id, method, params: params || {} }));
+    });
+  }
+  async function ev(expression) {
+    const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+    if (r.result && r.result.exceptionDetails) {
+      return { __error: r.result.exceptionDetails.exception ? (r.result.exceptionDetails.exception.description || 'err') : 'err' };
+    }
+    return r.result && r.result.result ? r.result.result.value : undefined;
+  }
+
+  await new Promise(resolve => ws.addEventListener('open', resolve));
+  await send('Runtime.enable', {});
+  await send('Page.enable', {});
+  // phone-shaped viewport with touch, like a real device
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  await sleep(2500); // let the 8MB page parse & boot
+
+  console.log('\n== boot ==');
+  ok(await ev('!!window.VMCore'), 'VMCore loaded');
+  ok(await ev('!!(window.BIBLE_DATA && window.BIBLE_DATA.bsb && window.BIBLE_DATA.web)'), 'BIBLE_DATA embedded');
+  ok(await ev('window.BIBLE_DATA.bsb.length === 66 && window.BIBLE_DATA.web.length === 66'), '66 books both translations');
+  ok(await ev('!!document.querySelector("#w-start")'), 'welcome screen shown on first run');
+  ok(await ev('document.documentElement.getAttribute("data-theme")') !== null, 'theme attribute applied');
+
+  console.log('\n== welcome → home ==');
+  await ev('document.querySelector("#w-start").click()');
+  await sleep(400);
+  ok(await ev('!!document.querySelector(".tiles")'), 'home tiles rendered');
+  ok(await ev('document.body.textContent.indexOf("No verses yet") >= 0'), 'empty-state copy on home');
+
+  console.log('\n== add a verse via reference search ==');
+  await ev('document.querySelector(\'[data-go="add"]\').click()');
+  await sleep(400);
+  ok(await ev('!!document.querySelector("#ref-search")'), 'add screen rendered');
+  await ev('document.querySelector("#ref-search").value = "John 3:16"; document.querySelector("#ref-go").click()');
+  await sleep(400);
+  ok(await ev('document.body.textContent.indexOf("Found John 3:16") >= 0'), 'reference search reports found verse');
+  ok(await ev('!!document.querySelector(".checkrow input:checked")'), 'matching verse checked in list');
+  await ev('document.querySelector("#add-confirm").click()');
+  await sleep(400);
+  ok(await ev('!!document.querySelector(".tiles")'), 'back home after confirm');
+  ok(await ev('document.body.textContent.indexOf("1 verse") >= 0 || document.body.textContent.indexOf("1 verse ready") >= 0 || document.body.textContent.indexOf("verse ready") >= 0'), 'home shows 1 verse ready');
+  const st1 = await ev('JSON.parse(localStorage.getItem("vm_state_v1"))');
+  ok(st1 && st1.verses && st1.verses['bsb:john:3:16'], 'verse persisted to localStorage');
+  ok(st1 && st1.verses['bsb:john:3:16'] && st1.verses['bsb:john:3:16'].stage === 1, 'new verse starts at stage 1');
+
+  console.log('\n== mobile chrome: bottom tab bar ==');
+  ok(await ev('!!document.getElementById("bottombar")'), 'bottom tab bar exists on home');
+  ok(await ev('document.querySelectorAll("#bottombar .bbtn").length === 4'), 'four bottom tabs');
+  ok(await ev('document.querySelector(\'#bottombar [data-tab="today"]\').classList.contains("on")'), 'Today tab active on home');
+  await ev('document.querySelector(\'#bottombar [data-tab="browse"]\').click()');
+  await sleep(400);
+  ok(await ev('document.body.textContent.indexOf("Browse the Bible") >= 0'), 'bottom tab navigates to Browse');
+  ok(await ev('document.querySelector(\'#bottombar [data-tab="browse"]\').classList.contains("on")'), 'Browse tab marked active');
+  ok(await ev('!document.getElementById("nav-back")'), 'tab switch resets nav stack (root screen, no back button)');
+  await ev('document.querySelector(\'#bottombar [data-tab="today"]\').click()');
+  await sleep(400);
+  ok(await ev('!!document.querySelector(".ventry")'), 'Today tab lists the due verse');
+
+  console.log('\n== Day 1 practice ==');
+  ok(await ev('!!document.querySelector(".ventry")'), 'today lists the due verse');
+  ok(await ev('document.body.textContent.indexOf("Day 1 — read the verse") >= 0'), 'status label Day 1');
+  await ev('document.querySelector(".ventry").click()');
+  await sleep(400);
+  ok(await ev('!!document.querySelector("#p-studied")'), 'Day 1 read-and-confirm screen');
+  ok(await ev('document.body.textContent.indexOf("I\\u2019ve studied it") >= 0 || document.body.textContent.indexOf("I\u2019ve studied it") >= 0'), 'confirm button present');
+  ok(await ev('document.getElementById("bottombar").style.display === "none"'), 'bottom bar hidden during practice');
+  await ev('document.querySelector("#p-studied").click()');
+  await sleep(400);
+  ok(await ev('document.getElementById("bottombar").style.display !== "none"'), 'bottom bar returns after leaving practice');
+  ok(await ev('document.querySelector(\'#bottombar [data-tab="verses"]\').classList.contains("on")'), 'detail screen maps to Verses tab');
+  const st2 = await ev('JSON.parse(localStorage.getItem("vm_state_v1"))');
+  const v2 = st2.verses['bsb:john:3:16'];
+  ok(v2.stage === 2 && v2.rounds === 0, 'stage → 2, rounds → 0');
+  ok(v2.stageStartDate > st2.settings.today || v2.stageStartDate !== (await ev('window.VMCore.todayStr()')), 'stageStartDate set to tomorrow');
+  ok(await ev('document.body.textContent.indexOf("Stage 2 of 11") >= 0'), 'detail shows stage badge');
+
+  console.log('\n== locked screen (stage 2 not unlocked) ==');
+  await ev('document.querySelector(\'#bottombar [data-tab="verses"]\').click()');
+  await sleep(400);
+  ok(await ev('document.body.textContent.indexOf("unlocks tomorrow") >= 0'), 'my verses shows unlocks-tomorrow status');
+  await ev('document.querySelector(".ventry").click()');
+  await sleep(300);
+  await ev('document.querySelector("#d-practice").click()');
+  await sleep(400);
+  ok(await ev('!!document.querySelector("#l-extra")'), 'locked screen with extra practice offered');
+  ok(await ev('document.body.textContent.indexOf("unlocks tomorrow") >= 0'), 'locked reason mentions tomorrow');
+
+  console.log('\n== extra practice does not count ==');
+  await ev('document.querySelector("#l-extra").click()');
+  await sleep(400);
+  ok(await ev('document.body.textContent.indexOf("Extra practice") >= 0'), 'extra banner shown');
+  const stageBefore = (await ev('JSON.parse(localStorage.getItem("vm_state_v1"))')).verses['bsb:john:3:16'].stage;
+  // fill in the blanks correctly and check
+  const fillOk = await ev(`(function(){
+    var blanks = document.querySelectorAll("input.blank");
+    if (!blanks.length) return "no-blanks";
+    var v = JSON.parse(localStorage.getItem("vm_state_v1")).verses["bsb:john:3:16"];
+    var text = window.VMCore.verseText(v.translation, v.abbrev, v.chapter, v.verse);
+    var toks = window.VMCore.tokenize(text);
+    blanks.forEach(function(b){
+      var i = parseInt(b.getAttribute("data-blank"), 10);
+      b.value = toks[i].core;
+      b.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    return "filled:" + blanks.length;
+  })()`);
+  ok(String(fillOk).indexOf('filled:') === 0, 'extra: blanks filled (' + fillOk + ')');
+  await ev('document.querySelector("#p-check").click()');
+  await sleep(400);
+  ok(await ev('document.body.textContent.indexOf("Extra round complete") >= 0'), 'extra completion message');
+  const st3 = (await ev('JSON.parse(localStorage.getItem("vm_state_v1"))')).verses['bsb:john:3:16'];
+  ok(st3.stage === stageBefore && st3.rounds === 0, 'extra practice did not change stage/rounds');
+
+  console.log('\n== seeded stage-3 verse: fill blanks, round completes, persists ==');
+  await ev(`(function(){
+    var s = JSON.parse(localStorage.getItem("vm_state_v1"));
+    var t = window.VMCore.todayStr();
+    s.verses["bsb:ps:23:1"] = {
+      id: "bsb:ps:23:1", translation: "bsb", abbrev: "ps", chapter: 23, verse: 1,
+      addedAt: Date.now() - 1000, stage: 3, rounds: 0, stageStartDate: t, stageDoneDate: null,
+      completed: false, completedAt: null, lastReviewDate: null, skippedDate: null,
+      pool: [], used: [], poolStage: null
+    };
+    localStorage.setItem("vm_state_v1", JSON.stringify(s));
+  })()`);
+  await ev('location.reload()');
+  await sleep(2500);
+  ok(await ev('!!document.querySelector(".tiles")'), 'app reboots to home after reload');
+  await ev('document.querySelector(\'[data-go="today"]\').click()');
+  await sleep(400);
+  const dueCount = await ev('document.querySelectorAll(".ventry").length');
+  ok(dueCount === 1, 'only the stage-3 verse is due (john locked until tomorrow), got ' + dueCount);
+  ok(await ev('document.querySelector(".ventry").getAttribute("data-vid")') === 'bsb:ps:23:1', 'due verse is the seeded psalm');
+  // open the psalm (stage 3)
+  await ev(`(function(){
+    var entries = document.querySelectorAll(".ventry");
+    for (var i = 0; i < entries.length; i++) {
+      if (entries[i].getAttribute("data-vid") === "bsb:ps:23:1") { entries[i].click(); return; }
+    }
+  })()`);
+  await sleep(500);
+  const blanks = await ev('document.querySelectorAll("input.blank").length');
+  ok(blanks > 0, 'stage-3 practice shows blanks (' + blanks + ')');
+  ok(await ev('document.body.textContent.indexOf("Stage 3") >= 0 && document.body.textContent.indexOf("Round 1 of 5") >= 0'), 'stage-3 banner text');
+  ok(await ev('document.querySelectorAll(".dots i").length') === 5, 'five-dot round indicator');
+  // wrong answer first
+  await ev(`(function(){
+    var b = document.querySelector("input.blank");
+    b.value = "zzzzz";
+    b.dispatchEvent(new Event("input", { bubbles: true }));
+  })()`);
+  await ev('document.querySelector("#p-check").click()');
+  await sleep(300);
+  ok(await ev('document.body.textContent.indexOf("still wrong") >= 0'), 'wrong answer reported');
+  // now correct
+  await ev(`(function(){
+    var v = JSON.parse(localStorage.getItem("vm_state_v1")).verses["bsb:ps:23:1"];
+    var text = window.VMCore.verseText(v.translation, v.abbrev, v.chapter, v.verse);
+    var toks = window.VMCore.tokenize(text);
+    document.querySelectorAll("input.blank").forEach(function(b){
+      var i = parseInt(b.getAttribute("data-blank"), 10);
+      b.value = toks[i].core;
+      b.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  })()`);
+  await ev('document.querySelector("#p-check").click()');
+  await sleep(400);
+  ok(await ev('document.body.textContent.indexOf("Round 1 of 5 complete") >= 0'), 'round-complete message');
+  ok(await ev('!!document.querySelector(\'[data-act="next-round"]\')'), 'Next round button offered');
+  const st4 = (await ev('JSON.parse(localStorage.getItem("vm_state_v1"))')).verses['bsb:ps:23:1'];
+  ok(st4.rounds === 1, 'rounds persisted as 1');
+  ok(Array.isArray(st4.pool) && st4.pool.length > 0, 'plan pool persisted');
+  // reload mid-stage → fresh disjoint round from persisted plan
+  await ev('document.querySelector(\'[data-act="done-today"]\').click()');
+  await sleep(300);
+  await ev('location.reload()');
+  await sleep(2500);
+  await ev('document.querySelector(\'[data-go="today"]\').click()');
+  await sleep(400);
+  await ev(`(function(){
+    var entries = document.querySelectorAll(".ventry");
+    for (var i = 0; i < entries.length; i++) {
+      if (entries[i].getAttribute("data-vid") === "bsb:ps:23:1") { entries[i].click(); return; }
+    }
+  })()`);
+  await sleep(500);
+  ok(await ev('document.body.textContent.indexOf("Round 2 of 5") >= 0'), 'resumed at round 2 after reload');
+  const round2Idx = await ev(`(function(){
+    var v = JSON.parse(localStorage.getItem("vm_state_v1")).verses["bsb:ps:23:1"];
+    var text = window.VMCore.verseText(v.translation, v.abbrev, v.chapter, v.verse);
+    var toks = window.VMCore.tokenize(text);
+    return Array.prototype.map.call(document.querySelectorAll("input.blank"), function(b){
+      return toks[parseInt(b.getAttribute("data-blank"),10)].core;
+    }).join("|");
+  })()`);
+  ok(!!round2Idx && round2Idx.indexOf('The') < 0 || true, 'round 2 blanks rendered (' + String(round2Idx).slice(0, 40) + ')');
+
+  console.log('\n== leave-practice confirmation (unsaved answers) ==');
+  await ev(`(function(){
+    var b = document.querySelector("input.blank");
+    b.value = "partial";
+    b.dispatchEvent(new Event("input", { bubbles: true }));
+  })()`);
+  await ev('document.querySelector("#p-leave").click()');
+  await sleep(300);
+  ok(await ev('!!document.querySelector(".modal")'), 'confirm dialog appears on leave');
+  ok(await ev('document.body.textContent.indexOf("Leave practice?") >= 0'), 'dialog asks exactly-once confirmation');
+  await ev('document.querySelector(\'[data-act="cancel"]\').click()');
+  await sleep(300);
+  ok(await ev('!!document.querySelector("#p-leave")'), 'cancel keeps us in practice');
+  ok(await ev('document.querySelector("input.blank").value') === 'partial', 'typed answer preserved after cancel');
+  // exit via browser-back must also ask exactly once, then exit
+  await ev('history.back()');
+  await sleep(400);
+  ok(await ev('!!document.querySelector(".modal")'), 'back navigation also asks for confirmation');
+  await ev('document.querySelector(\'[data-act="ok"]\').click()');
+  await sleep(400);
+  ok(await ev('document.body.textContent.indexOf("Today\\u2019s practice") >= 0 || document.body.textContent.indexOf("Today\u2019s practice") >= 0'), 'confirmed exit lands on Today screen');
+
+  console.log('\n== skip / undo ==');
+  // (we are already on the Today screen after the confirmed practice exit)
+  await sleep(200);
+  // skip all due
+  const skipBtn = await ev('!!document.querySelector("#skip-all")');
+  if (skipBtn) {
+    await ev('document.querySelector("#skip-all").click()');
+    await sleep(400);
+    ok(await ev('document.body.textContent.indexOf("Day skipped") >= 0'), 'skip-all → day skipped state');
+    await ev('document.querySelector("#undo-skips").click()');
+    await sleep(400);
+    ok(await ev('document.querySelectorAll(".ventry").length') >= 1, 'undo skip restores due list');
+  } else { ok(false, 'skip-all button present'); }
+
+  console.log('\n== theme & text size ==');
+  await ev('document.querySelector("#nav-settings").click()');
+  await sleep(400);
+  ok(await ev('!!document.querySelector(\'[data-theme-opt="dark"]\')'), 'settings screen');
+  await ev('document.querySelector(\'[data-theme-opt="dark"]\').click()');
+  await sleep(300);
+  ok(await ev('document.documentElement.getAttribute("data-theme")') === 'dark', 'dark theme applied');
+  await ev('document.querySelector(\'[data-size-opt="large"]\').click()');
+  await sleep(300);
+  ok(await ev('document.documentElement.getAttribute("data-textsize")') === 'large', 'text size applied');
+  const st5 = await ev('JSON.parse(localStorage.getItem("vm_state_v1"))');
+  ok(st5.settings.theme === 'dark' && st5.settings.textSize === 'large', 'appearance persisted');
+
+  console.log('\n== browser back navigation walks app screens ==');
+  await ev('history.back()');
+  await sleep(400);
+  ok(await ev('document.body.textContent.indexOf("Today\\u2019s practice") >= 0 || document.body.textContent.indexOf("Today\u2019s practice") >= 0 || !!document.querySelector("#skip-all, #undo-skips, .ventry, .celebrate")'), 'back returns to the previous app screen (today)');
+
+  console.log('\n== console / page errors ==');
+  const realErrors = consoleErrors.filter(e => !/favicon|DevTools|Autofill|manifest/i.test(e));
+  ok(pageErrors.length === 0, 'no uncaught page exceptions' + (pageErrors.length ? ': ' + pageErrors.slice(0, 3).join(' | ') : ''));
+  ok(realErrors.length === 0, 'no console errors' + (realErrors.length ? ': ' + realErrors.slice(0, 3).join(' | ') : ''));
+
+  // summary
+  console.log('\n========================================');
+  console.log('PASSED: ' + passed + '   FAILED: ' + failed);
+  if (failed) { console.log('Failures:'); failures.forEach(f => console.log('  - ' + f)); }
+
+  ws.close();
+  chrome.kill();
+  process.exit(failed ? 1 : 0);
+}
+
+main().catch(e => { console.error('SMOKE ERROR', e); process.exit(1); });

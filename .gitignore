@@ -10,6 +10,14 @@ raw/*_tmp.json
 raw/en_web_partial.json
 raw/*.html
 
+# intermediate scrape round 2 (regenerable via tools/)
+raw2/
+
+# headless chrome profiles
+tools/.chrome-profile-*/
+
 # OS junk
 Thumbs.db
 .DS_Store
+tools/.chrome-profile/
+

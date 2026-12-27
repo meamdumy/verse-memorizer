@@ -1,0 +1,24 @@
+<script>
+/* APK glue (appended at package time): mirror the app's theme-color meta and
+   data-theme attribute onto the native status bar via the Android bridge. */
+(function () {
+  function push() {
+    var m = document.querySelector('meta[name="theme-color"]');
+    if (!m || !window.Android || !Android.setStatus) return;
+    var c = m.getAttribute('content') || '#f4efe4';
+    var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    Android.setStatus(c, !dark);
+  }
+  function boot() {
+    push();
+    try {
+      new MutationObserver(push).observe(document.documentElement, {
+        attributes: true, attributeFilter: ['content', 'data-theme'],
+        subtree: true, childList: true
+      });
+    } catch (e) { /* older webview: static status bar only */ }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+})();
+</script>

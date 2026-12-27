@@ -1,0 +1,175 @@
+'use strict';
+/**
+ * APK loop harness — drives the installed APK on the running emulator.
+ *  * installs dist/VerseMemorizer.apk and launches it
+ *  * asserts real flows over CDP into the WebView (same selectors as the browser smoke)
+ *  * captures real device screenshots (status bar included) via `adb exec-out screencap`
+ * Usage: node tools/apk_check.js   (emulator must already be booted)
+ */
+const { spawnSync } = require('child_process');
+const path = require('path');
+const fs = require('fs');
+
+const ROOT = path.resolve(__dirname, '..');
+const OUT = path.join(ROOT, 'tools', 'shots-apk');
+const PKG = 'com.versememorizer.app';
+const APK = path.join(ROOT, 'dist', 'VerseMemorizer.apk');
+const PORT = 9355;
+
+let passed = 0, failed = 0;
+function ok(cond, label) {
+  if (cond) { passed++; console.log('  ok  ' + label); }
+  else { failed++; console.log('  FAIL ' + label); }
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function adbText(...args) {
+  const r = spawnSync('adb', args, { encoding: 'utf8' });
+  return (r.stdout || '') + (r.stderr || '');
+}
+function adbBin(...args) {
+  const r = spawnSync('adb', args);
+  return r.stdout;
+}
+
+async function main() {
+  fs.mkdirSync(OUT, { recursive: true });
+
+  console.log('== emulator ==');
+  adbText('wait-for-device');
+  let booted = false;
+  for (let i = 0; i < 150; i++) {
+    if (adbText('shell', 'getprop', 'sys.boot_completed').trim() === '1') { booted = true; break; }
+    await sleep(3000);
+  }
+  ok(booted, 'emulator booted');
+  if (!booted) { console.log('APK check — ABORT (no boot)'); process.exit(1); }
+
+  console.log('== install & launch ==');
+  const inst = adbText('install', '-r', APK);
+  ok(/success/i.test(inst), 'apk installed (' + (inst.match(/Success.*$/) || ['?'])[0].slice(0, 40) + ')');
+  // wipe WebView storage so every run is a deterministic first run
+  adbText('shell', 'pm', 'clear', PKG);
+  adbText('shell', 'am', 'start', '-n', PKG + '/.MainActivity');
+  await sleep(7000); // 8 MB page parse inside the WebView
+
+  let pid = '';
+  for (let i = 0; i < 20 && !pid; i++) { pid = adbText('shell', 'pidof', PKG).trim(); if (!pid) await sleep(1000); }
+  ok(!!pid, 'app process running');
+  adbText('forward', 'tcp:' + PORT, 'localabstract:webview_devtools_remote_' + pid);
+
+  let target = null;
+  for (let i = 0; i < 40 && !target; i++) {
+    try {
+      const t = await (await fetch('http://127.0.0.1:' + PORT + '/json')).json();
+      target = t.find(x => x.type === 'page');
+    } catch (e) {}
+    await sleep(500);
+  }
+  ok(!!target, 'webview devtools reachable');
+  if (!target) process.exit(1);
+
+  const ws = new WebSocket(target.webSocketDebuggerUrl);
+  let id = 0; const pending = new Map();
+  const consoleErrors = [];
+  ws.addEventListener('message', ev => {
+    const m = JSON.parse(ev.data);
+    if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); return; }
+    if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') {
+      consoleErrors.push((m.params.args || []).map(a => a.value || a.description || '').join(' '));
+    }
+    if (m.method === 'Runtime.exceptionThrown') {
+      consoleErrors.push(m.params.exceptionDetails.exception ? (m.params.exceptionDetails.exception.description || 'exception') : 'exception');
+    }
+  });
+  const send = (method, params) => new Promise(res => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params: params || {} })); });
+  const ev = async e => {
+    const r = await send('Runtime.evaluate', { expression: e, returnByValue: true });
+    if (r.result && r.result.exceptionDetails) return 'EXC: ' + (r.result.exceptionDetails.exception ? (r.result.exceptionDetails.exception.description || '').slice(0, 160) : '?');
+    return r.result && r.result.result ? r.result.result.value : undefined;
+  };
+  await new Promise(r => ws.addEventListener('open', r));
+  await send('Runtime.enable', {});
+  await sleep(1500);
+
+  let shotN = 0;
+  async function shot(name) {
+    shotN++;
+    const buf = adbBin('exec-out', 'screencap', '-p');
+    if (buf && buf.length > 100) {
+      fs.writeFileSync(path.join(OUT, String(shotN).padStart(2, '0') + '-' + name + '.png'), buf);
+      console.log('  shot ' + shotN + ' ' + name);
+    } else { console.log('  (screencap failed: ' + name + ')'); }
+  }
+
+  console.log('\n== boot / first run ==');
+  ok(await ev('!!window.VMCore'), 'VMCore loaded in APK');
+  ok(await ev('!!(window.BIBLE_DATA && window.BIBLE_DATA.bsb && window.BIBLE_DATA.web)'), 'BIBLE_DATA embedded in APK');
+  ok(await ev('!!document.querySelector("#w-start")'), 'welcome screen shown on first run');
+  ok(await ev('!!(window.Android && window.Android.setStatus)'), 'native status-bar bridge injected');
+  await shot('welcome');
+
+  console.log('\n== home + bottom bar ==');
+  await ev('document.querySelector("#w-start").click()');
+  await sleep(500);
+  ok(await ev('document.querySelectorAll("#bottombar .bbtn").length === 4'), 'bottom tab bar rendered');
+  await shot('home');
+
+  console.log('\n== settings: stacked rows on a phone ==');
+  await ev('document.querySelector("#nav-settings").click()');
+  await sleep(500);
+  ok(await ev('!!document.querySelector("[data-theme-opt=\'dark\']")'), 'settings screen reached');
+  const layout = await ev(`(function () {
+    var out = { overlap: 0, narrow: 0, rows: 0 };
+    document.querySelectorAll(".settingrow.stack").forEach(function (r) {
+      out.rows++;
+      var info = r.querySelector(".sinfo").getBoundingClientRect();
+      var seg = r.querySelector(".seg").getBoundingClientRect();
+      if (seg.top < info.bottom - 1) out.overlap++;
+      var card = r.parentElement.getBoundingClientRect();
+      if (seg.width < card.width * 0.8) out.narrow++;
+    });
+    out.scrollW = document.documentElement.scrollWidth;
+    out.innerW = window.innerWidth;
+    return out;
+  })()`);
+  ok(layout.rows === 2, 'both segmented settings rows use the stacked layout');
+  ok(layout.overlap === 0, 'no label/control overlap on phone width');
+  ok(layout.narrow === 0, 'segmented controls span the card on phone width');
+  ok(layout.scrollW <= layout.innerW + 1, 'no horizontal overflow (' + layout.scrollW + ' <= ' + layout.innerW + ')');
+  await ev('document.querySelector("[data-theme-opt=\'dark\']").click()');
+  await sleep(600);
+  ok(await ev('document.documentElement.getAttribute("data-theme") === "dark"'), 'dark theme applied in APK');
+  ok(await ev('document.querySelector("meta[name=\'theme-color\']").content === "#12141d"'), 'theme-color meta mirrors dark (status bar bridge input)');
+  await shot('settings-dark');
+
+  console.log('\n== add + practice in APK ==');
+  await ev('document.querySelector("#bottombar [data-tab=\'add\']").click()');
+  await sleep(400);
+  await ev('document.querySelector("#ref-search").value = "John 3:16"; document.querySelector("#ref-go").click()');
+  await sleep(600);
+  await ev('document.querySelector("#add-confirm").click()');
+  await sleep(500);
+  await ev('document.querySelector("#bottombar [data-tab=\'today\']").click()');
+  await sleep(400);
+  ok(await ev('!!document.querySelector(".ventry")'), 'added verse is due on Today');
+  await ev('document.querySelector(".ventry").click()');
+  await sleep(500);
+  ok(await ev('!!document.querySelector("#p-studied")'), 'Day 1 practice screen');
+  await shot('practice-dark');
+  await ev('document.querySelector("#p-studied").click()');
+  await sleep(500);
+  const st = await ev('JSON.parse(localStorage.getItem("vm_state_v1"))');
+  ok(st && st.verses && st.verses["bsb:john:3:16"] && st.verses["bsb:john:3:16"].stage === 2, 'progress persisted through WebView localStorage');
+
+  console.log('\n== console health ==');
+  const realErrors = consoleErrors.filter(e => !/favicon|devtools/i.test(e));
+  ok(realErrors.length === 0, 'no console errors (' + realErrors.length + ')' + (realErrors.length ? ': ' + realErrors.slice(0, 3).join(' | ') : ''));
+
+  adbText('forward', '--remove', 'tcp:' + PORT);
+  console.log('\n========================================');
+  console.log('APK check — PASSED: ' + passed + '   FAILED: ' + failed);
+  console.log('screenshots — ' + OUT);
+  ws.close();
+  process.exit(failed ? 1 : 0);
+}
+main().catch(e => { console.error(e); process.exit(1); });
