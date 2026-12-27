@@ -110,6 +110,8 @@ async function main() {
     } else { console.log('  (screencap failed: ' + name + ')'); }
   }
 
+  const activeTab = async () => await ev('(function(){var on=document.querySelector("#bottombar .bbtn.on");return on?on.getAttribute("data-tab"):"NONE";})()');
+
   console.log('\n== boot / first run ==');
   ok(await ev('!!window.VMCore'), 'VMCore loaded in APK');
   ok(await ev('!!(window.BIBLE_DATA && window.BIBLE_DATA.bsb && window.BIBLE_DATA.web)'), 'BIBLE_DATA embedded in APK');
@@ -131,6 +133,27 @@ async function main() {
   ok(await ev('document.querySelectorAll("#bottombar .bbtn").length === 4'), 'bottom tab bar rendered');
   ok(await ev('document.querySelector("#bottombar .bbtn").getAttribute("data-tab") === "home" && document.querySelector(\'#bottombar [data-tab="home"]\').classList.contains("on")'), 'Home tab leftmost and active');
   await shot('home', true);
+
+  console.log('\n== v2.2.0 dynamic pager swipe (screens + highlight follow the finger) ==');
+  const glideRest = await ev('(function(){var g=document.querySelector(".tabglide");return g?g.style.transform:"";})()');
+  await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 300, y: 400 }] });
+  await sleep(60);
+  await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 220, y: 402 }] });
+  await sleep(150);
+  ok(await ev('document.getElementById("app").classList.contains("pager-drag")'), 'pager locks mid-drag on device (dynamic, not post-release)');
+  const midTransform = await ev('(function(){var s=document.querySelector("#app .screen");return s?s.style.transform:"";})()');
+  ok(/translateX\(-[\d.]+px\)/.test(midTransform), 'live screen follows the finger mid-drag (' + midTransform + ')');
+  const glideMid = await ev('(function(){var g=document.querySelector(".tabglide");return g?g.style.transform:"";})()');
+  ok(/translateX/.test(glideMid) && glideMid !== glideRest, 'tab highlight tracks the finger mid-drag');
+  // complete the gesture → neighbour tab
+  await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 150, y: 404 }] });
+  await sleep(50);
+  await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await sleep(750);
+  ok(await activeTab() === 'today', 'drag completion switches to the neighbour tab');
+  ok(await ev('(function(){var g=document.querySelector(".tabglide");var b=document.querySelector(\'#bottombar [data-tab="today"]\');if(!g||!b)return false;var m=/translateX\\((-?[\\d.]+)px\\)/.exec(g.style.transform);return !!m&&Math.abs(parseFloat(m[1])-b.offsetLeft)<2;})()'),
+    'highlight pill lands on the committed tab');
+  await shot('pager-today', true);
 
   console.log('\n== settings: stacked rows on a phone ==');
   await ev('document.querySelector("#nav-settings").click()');
@@ -158,6 +181,13 @@ async function main() {
   await sleep(600);
   ok(await ev('document.documentElement.getAttribute("data-theme") === "dark"'), 'dark theme applied in APK');
   ok(await ev('document.querySelector("meta[name=\'theme-color\']").content === "#12141d"'), 'theme-color meta mirrors dark (status bar bridge input)');
+  await ev('document.querySelector("[data-theme-opt=\'amoled\']").click()');
+  await sleep(500);
+  ok(await ev('document.documentElement.getAttribute("data-theme") === "amoled"'), 'AMOLED theme applied in APK');
+  ok(await ev('document.querySelector("meta[name=\'theme-color\']").content === "#000000"'), 'AMOLED mirrors true black to the status bar');
+  await shot('settings-amoled');
+  await ev('document.querySelector("[data-theme-opt=\'dark\']").click()');
+  await sleep(500);
   await shot('settings-dark');
 
   console.log('\n== add + practice in APK ==');
@@ -179,7 +209,6 @@ async function main() {
     await sleep(40);
     await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   }
-  const activeTab = async () => await ev('(function(){var on=document.querySelector("#bottombar .bbtn.on");return on?on.getAttribute("data-tab"):"NONE";})()');
   const swipeFails = [];
   for (const y of [520, 300]) {
     for (let i = 0; i < TAB_ORDER.length; i++) {
@@ -216,6 +245,27 @@ async function main() {
   await sleep(500);
   const st = await ev('JSON.parse(localStorage.getItem("vm_state_v1"))');
   ok(st && st.verses && st.verses["bsb:john:3:16"] && st.verses["bsb:john:3:16"].stage === 2, 'progress persisted through WebView localStorage');
+
+  console.log('\n== v2.2.0 back routing (sub-screen → Home, Settings → previous page) ==');
+  await ev('document.querySelector(\'#bottombar [data-tab="verses"]\').click()');
+  await sleep(550);
+  await ev('document.querySelector(".ventry").click()');
+  await sleep(550);
+  ok(await ev('(function(){var r=document.querySelector("#app .scripture-card .ref-tag");return !!r && r.textContent.indexOf("John 3:16") >= 0;})()'), 'verse detail opened in APK');
+  await ev('history.back()');
+  await sleep(800);
+  ok(await ev('document.querySelector(\'#bottombar [data-tab="home"]\').classList.contains("on") && !!document.querySelector(".tiles")'),
+    'back from a sub-screen lands on Home');
+  await shot('back-home', true);
+  await ev('document.querySelector(\'#bottombar [data-tab="today"]\').click()');
+  await sleep(550);
+  await ev('document.querySelector("#nav-settings").click()');
+  await sleep(550);
+  ok(await ev('!!document.querySelector(\'[data-theme-opt="dark"]\')'), 'settings opened from Today');
+  await ev('history.back()');
+  await sleep(800);
+  ok(await ev('(function(){var a=document.getElementById("app");return !!a && (a.textContent.indexOf("Today\\u2019s practice") >= 0 || !!a.querySelector("#skip-all, .ventry, .celebrate"));})()'),
+    'back from settings returns to the previous page (Today)');
 
   console.log('\n== console health ==');
   const realErrors = consoleErrors.filter(e => !/favicon|devtools/i.test(e));

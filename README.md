@@ -36,7 +36,7 @@ node tools/shots.js          # review screenshots
 
 ```
 npm run apk        # build dist/VerseMemorizer.apk (needs JDK + Android SDK build-tools 36.1)
-npm run apk:check  # install on a booted emulator, run 20 on-device assertions, capture screenshots
+npm run apk:check  # install on a booted emulator, run 34 on-device assertions, capture screenshots
 ```
 
 The APK is a thin offline WebView shell around the same single-file app: hardware back
@@ -47,12 +47,16 @@ app's theme color is mirrored onto the native status bar. Signed with `android/v
 ## Quality gates
 
 - Desktop: 328 unit + 56 browser + 7 PWA-http checks — green.
-- Mobile: 328 unit + 73 browser (390×844 touch emulation, incl. a hit-tested
+- Mobile: 328 unit + 88 browser (390×844 touch emulation, incl. a hit-tested
   swipe matrix: every tab swipes back and forth at neutral and form-control
-  heights) + 7 PWA-http — green.
-- APK: 23 on-device checks (first-run flow, stacked settings rows, no horizontal
-  overflow, per-tab swipe matrix through the real WebView input pipeline,
-  theme/status-bar sync, localStorage persistence, zero console errors) — green.
+  heights, plus dynamic pager mid-drag, sliding tab-highlight pill, back
+  routing, and AMOLED assertions) + 7 PWA-http — green.
+- APK: 34 on-device checks (first-run flow, dynamic pager swipe with
+  finger-following screens and highlight, sliding tab pill, back routing
+  sub-screen→Home and Settings→previous-page, stacked settings rows, no
+  horizontal overflow, per-tab swipe matrix through the real WebView input
+  pipeline, theme/status-bar sync incl. AMOLED true black, localStorage
+  persistence, zero console errors) — green.
 - Both UI builds and the APK went through a 1–10 scoring loop (beauty, intuitiveness,
   functionality, optimization, personalization) to all-10s.
 
@@ -64,3 +68,8 @@ Add/Browse merged into one tab, sliding tab transitions with horizontal swipe, a
 monochrome adaptive-icon layer for Android 13+ themed (two-tone) icons. v2.1.1 fixes
 tab swipes: gestures starting on form controls (the Add tab's search/pickers) and in
 the empty area below short screens are now handled, so every tab swipes back and forth.
+v2.2.0 (mobile): dynamic pager swipe — screens and the tab-highlight pill follow the
+finger in real time and the pager completes or springs back on release; the highlight
+pill slides reactively to every tab transfer; the Android back gesture returns to Home
+(Settings instead pops back to the page it was opened from); and a true-black AMOLED
+theme option is mirrored onto the native status bar.

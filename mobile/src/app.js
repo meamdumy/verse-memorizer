@@ -144,19 +144,37 @@
       try { history.pushState({ vm: 0 }, ''); } catch (e) {}
       return;
     }
-    if (isPracticeScreen() && practiceUnsaved()) {
+    var cur = current();
+    if (cur.screen === 'settings') {
+      // Settings is the exception: back returns to the page it was opened from.
+      navIndex--;
+      if (current().screen !== 'practice') practice = null;
+      render();
+      return;
+    }
+    if (cur.screen === 'practice' && practiceUnsaved()) {
       // Re-push so the pop is "eaten", then ask exactly once.
       try { history.pushState({ vm: navIndex }, ''); } catch (e) {}
       exitPracticeGuarded(function () {
-        navIndex--;
-        render();
+        practice = null;
+        goHomeFromBack();
       });
       return;
     }
-    navIndex--;
-    if (current().screen !== 'practice') practice = null; // leaving practice for good
-    render();
+    if (cur.screen === 'practice') practice = null; // leaving practice for good
+    // Everywhere else the back gesture lands on Home (tab root).
+    goHomeFromBack();
   });
+
+  // Back gesture → Home: reset the stack like switchTab, but do NOT push
+  // history (the pop already consumed an entry). Home is leftmost, so it
+  // always slides in from the left.
+  function goHomeFromBack() {
+    nav = [{ screen: 'home', params: {} }];
+    navIndex = 0;
+    if (reducedMotion()) { render(); return; }
+    renderSlide(-1);
+  }
 
   // -------------------------------------------------------- bottom tab bar
   // Mobile-first chrome: four thumb-reach tabs, Home leftmost. Tapping a tab
@@ -189,7 +207,7 @@
     bottomBar.setAttribute('aria-label', 'Primary');
     bottomBar.innerHTML = TABS.map(function (t) {
       return '<button class="bbtn" data-tab="' + t.screen + '">' + ICON[t.icon] + '<span>' + t.label + '</span></button>';
-    }).join('');
+    }).join('') + '<span class="tabglide" aria-hidden="true"></span>';
     document.body.appendChild(bottomBar);
     bottomBar.addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('[data-tab]') : null;
@@ -242,63 +260,190 @@
       b.classList.toggle('on', on2);
       if (on2) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
+    // The highlight pill slides to the active tab in concordance with every
+    // transfer; the first placement is instant so it doesn't fly in on boot.
+    if (hide || !active) return;
+    if (!lastGlideScreen) placeGlide(active, false);
+    else if (active !== lastGlideScreen) placeGlide(active, true);
   }
 
+  // ------------------------------------------ sliding tab-highlight pill
+  var lastGlideScreen = null;
+  function glideEl() { return bottomBar ? $('.tabglide', bottomBar) : null; }
+  function glideRect(screen) {
+    if (!bottomBar || !screen) return null;
+    var btn = bottomBar.querySelector('[data-tab="' + screen + '"]');
+    if (!btn) return null;
+    return { left: btn.offsetLeft, width: btn.offsetWidth };
+  }
+  function placeGlide(screen, animate) {
+    var gl = glideEl();
+    var r = glideRect(screen);
+    if (!gl || !r) return;
+    if (!animate) gl.classList.add('noanim');
+    gl.style.width = r.width + 'px';
+    gl.style.transform = 'translateX(' + r.left + 'px)';
+    if (!animate) { void gl.offsetWidth; gl.classList.remove('noanim'); }
+    lastGlideScreen = screen;
+  }
+  // During a pager drag the pill tracks the finger between two tab rects.
+  function glideDragTo(a, b, p) {
+    var gl = glideEl();
+    if (!gl || !a || !b) return;
+    gl.style.width = (a.width + (b.width - a.width) * p) + 'px';
+    gl.style.transform = 'translateX(' + (a.left + (b.left - a.left) * p) + 'px)';
+  }
+  window.addEventListener('resize', function () {
+    if (lastGlideScreen && bottomBar && bottomBar.style.display !== 'none') placeGlide(lastGlideScreen, false);
+  });
+
   // ------------------------------------------------------------- swipe nav
-  // Horizontal swipe moves between tabs (like the platform tab patterns).
-  // Gated to root tab screens so it never fights vertical scrolling, form
-  // inputs, or sub-screens like settings; practice/welcome are excluded too.
+  // DYNAMIC pager swipe: once the gesture locks horizontally, both screens
+  // and the tab highlight follow the finger in real time (a true pager, not
+  // a post-release toggle). On release the pager completes to the neighbour
+  // tab (past threshold or on a fling) or springs back. Gated to root tab
+  // screens; practice/welcome excluded; reduced-motion → instant cuts.
   function swipeEligible() {
     var cur = current();
     if (cur.screen === 'practice' || cur.screen === 'welcome' || cur.screen === 'boot') return false;
     return tabIndexOf(TAB_MAP[cur.screen] || '') >= 0;
   }
-  function swipeStep(dir) {
-    var idx = tabIndexOf(TAB_MAP[current().screen] || '');
-    if (idx < 0) return;
-    var ni = idx + dir;
-    if (ni < 0 || ni >= TABS.length) return;
-    switchTab(TABS[ni].screen);
-  }
   function bindTabSwipe() {
-    var st = null;
-    // Bound on document, not #app: on short content #app doesn't cover the
-    // full viewport, and swipes in the empty area below it would otherwise
-    // hit <body> and never reach the handler (dead swipe zones).
+    var g = null; // in-flight gesture
+
     document.addEventListener('touchstart', function (e) {
-      st = null;
+      g = null;
       if (modalOpen) return;
       if (!swipeEligible()) return;
-      var tag = ((e.target && e.target.tagName) || '').toLowerCase();
       var t = e.touches && e.touches[0];
       if (!t) return;
-      // Form controls no longer block swipes outright (the Add tab is mostly
-      // search/pickers — blocking them made the tab unswipeable). Instead a
-      // gesture that starts on a control needs a more decisive flick, so
-      // text-selection drags inside inputs don't switch tabs by accident.
-      st = {
-        x: t.clientX, y: t.clientY, t: Date.now(),
-        form: tag === 'input' || tag === 'select' || tag === 'textarea'
+      var tag = ((e.target && e.target.tagName) || '').toLowerCase();
+      var idx = tabIndexOf(TAB_MAP[current().screen] || '');
+      if (idx < 0) return;
+      g = {
+        x0: t.clientX, y0: t.clientY,
+        form: tag === 'input' || tag === 'select' || tag === 'textarea',
+        idx: idx, locked: false, dir: 0, nb: null,
+        curEl: null, prevEl: null, W: 0,
+        fromRect: null, toRect: null, fromScreen: null,
+        samples: []
       };
     }, { passive: true });
-    document.addEventListener('touchend', function (e) {
-      if (!st) return;
-      var s0 = st; st = null;
-      var t = e.changedTouches && e.changedTouches[0];
+
+    document.addEventListener('touchmove', function (e) {
+      if (!g) return;
+      var t = e.touches && e.touches[0];
       if (!t) return;
-      var dx = t.clientX - s0.x, dy = t.clientY - s0.y;
-      var adx = Math.abs(dx), ady = Math.abs(dy);
-      if (s0.form) {
-        if (adx < 72) return;                  // short drag on a control — ignore
-        if (adx < ady * 2.5) return;           // not decisively horizontal
-      } else {
-        if (adx < 48) return;                  // too short — ignore
-        if (adx < ady * 1.5) return;           // mostly vertical — scroll
+      var dx = t.clientX - g.x0, dy = t.clientY - g.y0;
+      if (!g.locked) {
+        if (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+        // Horizontal intent established — lock the pager to this gesture.
+        g.locked = true;
+        g.dir = dx < 0 ? 1 : -1;
+        var ni = g.idx + g.dir;
+        g.nb = (ni >= 0 && ni < TABS.length) ? TABS[ni] : null;
+        g.W = appRoot.offsetWidth || window.innerWidth;
+        g.curEl = $('.screen', appRoot);
+        if (!g.curEl) { g = null; return; }
+        g.curEl.style.animation = 'none'; // no screenIn replay later
+        if (g.nb) {
+          // Build the neighbour screen as an overlay that follows the finger.
+          var host = document.createElement('div');
+          host.innerHTML = screenHTML(g.nb.screen, {});
+          g.prevEl = host.firstElementChild;
+          if (!g.prevEl) { g = null; return; }
+          g.prevEl.classList.add('pager-new');
+          g.prevEl.style.animation = 'none';
+          appRoot.appendChild(g.prevEl);
+          bindScreenContent(g.prevEl, { screen: g.nb.screen, params: {} });
+          appRoot.classList.add('pager-drag');
+          g.fromScreen = TAB_MAP[current().screen] || '';
+          g.fromRect = glideRect(g.fromScreen);
+          g.toRect = glideRect(g.nb.screen);
+          var gl = glideEl();
+          if (gl) gl.classList.add('dragging');
+        }
+        e.preventDefault();
       }
-      if (Date.now() - s0.t > 700) return;     // too slow — ignore
-      swipeStep(dx < 0 ? 1 : -1);
-    }, { passive: true });
-    document.addEventListener('touchcancel', function () { st = null; }, { passive: true });
+      if (!g || !g.locked) return;
+      e.preventDefault();
+      var dxR = g.nb ? dx : dx * 0.35;      // edge rubber-band when no neighbour
+      var lim = g.W * 1.25;
+      if (dxR > lim) dxR = lim; else if (dxR < -lim) dxR = -lim;
+      g.curEl.style.transform = 'translateX(' + dxR + 'px)';
+      if (g.prevEl) g.prevEl.style.transform = 'translateX(' + (dxR + g.dir * g.W) + 'px)';
+      if (g.fromRect && g.toRect) {
+        var p = Math.abs(dxR) / g.W; if (p > 1) p = 1;
+        glideDragTo(g.fromRect, g.toRect, p);
+      }
+      var now = Date.now();
+      g.samples.push({ t: now, x: t.clientX });
+      while (g.samples.length > 2 && now - g.samples[0].t > 120) g.samples.shift();
+    }, { passive: false });
+
+    function endGesture(e, cancelled) {
+      if (!g || !g.locked) { g = null; return; }
+      var gg = g; g = null;
+      var t = (e && e.changedTouches && e.changedTouches[0]) || null;
+      var dx = t ? t.clientX - gg.x0 : 0;
+      var vx = 0;
+      if (gg.samples.length >= 2) {
+        var a = gg.samples[0], b = gg.samples[gg.samples.length - 1];
+        if (b.t > a.t) vx = (b.x - a.x) / (b.t - a.t);
+      }
+      var dxR = gg.nb ? dx : dx * 0.35;
+      var commitDist = gg.form ? 88 : 56;
+      var fling = Math.abs(vx) > 0.45 && Math.abs(dx) > 12 && (vx < 0) === (dx < 0);
+      finishPager(gg, !cancelled && gg.nb && (Math.abs(dxR) >= commitDist || fling));
+    }
+    document.addEventListener('touchend', endGesture, { passive: true });
+    document.addEventListener('touchcancel', function (e) { endGesture(e, true); }, { passive: true });
+  }
+
+  // Settle a locked pager: animate to the committed neighbour (or spring
+  // back), then make the DOM match the nav state. On commit the outgoing
+  // screen is removed and the preview becomes the live one; on cancel the
+  // live screen STAYS and only the preview overlay is removed.
+  function finishPager(p, commit) {
+    var gl = glideEl();
+    if (gl) gl.classList.remove('dragging');
+    function settle() {
+      appRoot.classList.remove('pager-drag');
+      if (commit && p.nb) {
+        if (p.curEl) {
+          p.curEl.style.transform = ''; p.curEl.style.transition = '';
+          if (p.curEl.parentNode) p.curEl.parentNode.removeChild(p.curEl);
+        }
+        // The neighbour preview becomes the live screen.
+        nav = [{ screen: p.nb.screen, params: {} }];
+        navIndex = 0;
+        try { history.pushState({ vm: 0 }, ''); } catch (err) { /* file:// */ }
+        if (p.prevEl) {
+          p.prevEl.style.transform = ''; p.prevEl.style.transition = '';
+          p.prevEl.classList.remove('pager-new');
+        }
+        updateBottomBar(current()); // slides the highlight pill to the target
+        var heading = $('#screen-heading', appRoot);
+        if (heading) { try { heading.focus({ preventScroll: true }); } catch (e2) { /* noop */ } }
+        try { window.scrollTo(0, 0); } catch (e2) { /* noop */ }
+      } else {
+        if (p.curEl) { p.curEl.style.transform = ''; p.curEl.style.transition = ''; }
+        if (p.prevEl) {
+          p.prevEl.style.transition = '';
+          if (p.prevEl.parentNode) p.prevEl.parentNode.removeChild(p.prevEl);
+        }
+        if (gl && p.fromScreen) placeGlide(p.fromScreen, true); // pill springs back
+      }
+    }
+    if (reducedMotion()) { settle(); return; }
+    function anim(el, x) {
+      if (!el) return;
+      el.style.transition = 'transform .26s var(--ease)';
+      el.style.transform = 'translateX(' + x + 'px)';
+    }
+    if (commit) { anim(p.curEl, -p.dir * p.W); anim(p.prevEl, 0); }
+    else { anim(p.curEl, 0); anim(p.prevEl, p.dir * p.W); }
+    setTimeout(settle, 280);
   }
 
   // ----------------------------------------------------------------- theme
@@ -311,10 +456,12 @@
 
   function applyTheme() {
     var mode = state.settings.theme;
-    var dark = mode === 'dark' || (mode === 'system' && systemDark());
-    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    var resolved = mode === 'amoled' ? 'amoled'
+      : (mode === 'dark' || (mode === 'system' && systemDark())) ? 'dark'
+      : 'light';
+    document.documentElement.setAttribute('data-theme', resolved);
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', dark ? '#12141d' : '#f4efe4');
+    if (meta) meta.setAttribute('content', resolved === 'amoled' ? '#000000' : resolved === 'dark' ? '#12141d' : '#f4efe4');
     document.documentElement.setAttribute('data-textsize', state.settings.textSize || 'normal');
   }
 
@@ -328,13 +475,13 @@
 
   // ------------------------------------------------------------- render hub
   var SCREENS = {};
-  function render() {
-    var cur = current();
-    if (cur.screen === 'browse') cur.screen = 'add'; // merged tab (v2.1)
-    var fn = SCREENS[cur.screen] || SCREENS.home;
-    applyTheme();
-    appRoot.innerHTML = fn(cur.params || {});
-    var root = appRoot;
+  function screenHTML(screen, params) {
+    var fn = SCREENS[screen] || SCREENS.home;
+    return fn(params || {});
+  }
+  // All per-screen bindings (shared by render() and the pager preview, which
+  // builds the neighbour screen before it becomes the live one).
+  function bindScreenContent(root, cur) {
     bindCommon(root);
     if (cur.screen === 'add') bindAdd();
     if (cur.screen === 'settings') bindSettings();
@@ -342,6 +489,14 @@
     if (cur.screen === 'detail') bindDetail(root, cur.params);
     if (cur.screen === 'locked') bindLocked(root, cur.params);
     if (cur.screen === 'today') bindToday(root);
+  }
+  function render() {
+    var cur = current();
+    if (cur.screen === 'browse') cur.screen = 'add'; // merged tab (v2.1)
+    applyTheme();
+    appRoot.innerHTML = screenHTML(cur.screen, cur.params);
+    var root = appRoot;
+    bindScreenContent(root, cur);
     updateBottomBar(cur);
     var heading = $('#screen-heading', root);
     if (heading) { try { heading.focus({ preventScroll: true }); } catch (e) { heading.focus(); } }
@@ -1221,11 +1376,12 @@
       '<h1 class="screen-title" id="screen-heading" tabindex="-1">Settings &amp; help</h1>' +
       '<div class="card">' +
       '<div class="section-label" style="margin-top:2px">Appearance</div>' +
-      '<div class="settingrow stack"><div class="sinfo"><div class="stitle">Theme</div><div class="ssub">System follows your device.</div></div>' +
+      '<div class="settingrow stack"><div class="sinfo"><div class="stitle">Theme</div><div class="ssub">System follows your device. AMOLED is true black.</div></div>' +
       '<div class="seg" role="group" aria-label="Theme">' +
       '<button data-theme-opt="system" aria-pressed="' + (s.theme === 'system') + '">System</button>' +
       '<button data-theme-opt="light" aria-pressed="' + (s.theme === 'light') + '">Light</button>' +
       '<button data-theme-opt="dark" aria-pressed="' + (s.theme === 'dark') + '">Dark</button>' +
+      '<button data-theme-opt="amoled" aria-pressed="' + (s.theme === 'amoled') + '">AMOLED</button>' +
       '</div></div>' +
       '<div class="settingrow stack"><div class="sinfo"><div class="stitle">Verse text size</div><div class="ssub">Applies to scripture everywhere.</div></div>' +
       '<div class="seg" role="group" aria-label="Text size">' +

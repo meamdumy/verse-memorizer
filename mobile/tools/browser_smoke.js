@@ -127,6 +127,7 @@ async function main() {
 
   console.log('\n== mobile chrome: bottom tab bar ==');
   ok(await ev('!!document.getElementById("bottombar")'), 'bottom tab bar exists on home');
+  ok(await ev('!!document.querySelector(".tabglide")'), 'sliding tab-highlight pill present');
   ok(await ev('document.querySelectorAll("#bottombar .bbtn").length === 4'), 'four bottom tabs');
   ok(await ev('document.querySelector("#bottombar .bbtn").getAttribute("data-tab") === "home"'), 'Home tab is leftmost');
   ok(await ev('document.querySelector(\'#bottombar [data-tab="home"]\').classList.contains("on")'), 'Home tab active on home');
@@ -135,6 +136,13 @@ async function main() {
   await sleep(450);
   ok(await ev('document.body.textContent.indexOf("Add verses") >= 0'), 'bottom tab navigates to merged Add screen');
   ok(await ev('document.querySelector(\'#bottombar [data-tab="add"]\').classList.contains("on")'), 'Add tab marked active');
+  ok(await ev(`(function(){
+    var g = document.querySelector(".tabglide");
+    var b = document.querySelector('#bottombar [data-tab="add"]');
+    if (!g || !b) return false;
+    var m = /translateX\\((-?[\\d.]+)px\\)/.exec(g.style.transform);
+    return !!m && Math.abs(parseFloat(m[1]) - b.offsetLeft) < 2;
+  })()`), 'highlight pill slides to the tapped tab');
   ok(await ev('!!document.querySelector("#chap-prev") && !!document.querySelector("#chap-next")'), 'merged screen keeps chapter prev/next (browse features)');
   ok(await ev('!document.getElementById("nav-back")'), 'tab switch resets nav stack (root screen, no back button)');
   // Hit-tested swipes via Input.dispatchTouchEvent — the FULL browser input
@@ -181,6 +189,52 @@ async function main() {
   await hitSwipe(1, 520);
   await sleep(700);
   ok(await activeTab() === 'home', 'right swipe from Home (leftmost tab) stays on Home');
+
+  console.log('\n== dynamic pager: screens + highlight follow the finger ==');
+  // A held mid-gesture must show the pager in a live dragged state — the
+  // animation is dynamic (finger-tracking), not a post-release toggle.
+  const glideRest = await ev('(function(){var g=document.querySelector(".tabglide");return g?g.style.transform:"";})()');
+  await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 300, y: 400 }] });
+  await sleep(60);
+  await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 220, y: 402 }] });
+  await sleep(150);
+  ok(await ev('document.getElementById("app").classList.contains("pager-drag")'), 'pager locks mid-drag (dynamic, not post-release)');
+  const midTransform = await ev('(function(){var s=document.querySelector("#app .screen");return s?s.style.transform:"";})()');
+  ok(/translateX\(-[\d.]+px\)/.test(midTransform), 'live screen follows the finger mid-drag (' + midTransform + ')');
+  const glideMid = await ev('(function(){var g=document.querySelector(".tabglide");return g?g.style.transform:"";})()');
+  ok(/translateX/.test(glideMid) && glideMid !== glideRest, 'tab highlight tracks the finger mid-drag');
+  // complete the gesture → neighbour tab
+  await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 150, y: 404 }] });
+  await sleep(50);
+  await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await sleep(750);
+  ok(await activeTab() === 'today', 'drag completion switches to the neighbour tab');
+  ok(await ev('!document.getElementById("app").classList.contains("pager-drag")'), 'pager state cleared after settle');
+  ok(await ev('(function(){var g=document.querySelector(".tabglide");var b=document.querySelector(\'#bottombar [data-tab="today"]\');if(!g||!b)return false;var m=/translateX\\((-?[\\d.]+)px\\)/.exec(g.style.transform);return !!m&&Math.abs(parseFloat(m[1])-b.offsetLeft)<2;})()'),
+    'highlight pill lands on the committed tab');
+
+  console.log('\n== back gesture: sub-screens → Home, Settings → previous page ==');
+  await ev('document.querySelector(\'#bottombar [data-tab="verses"]\').click()');
+  await sleep(550);
+  await ev('document.querySelector(".ventry").click()');
+  await sleep(550);
+  // NOTE: the detail screen has no #screen-heading (by design — it leads with
+  // the scripture card), and body.textContent includes the inline app source,
+  // so scope every text check to the rendered #app subtree.
+  ok(await ev('(function(){var r=document.querySelector("#app .scripture-card .ref-tag");return !!r && r.textContent.indexOf("John 3:16") >= 0 && document.getElementById("app").textContent.indexOf("My verses") < 0;})()'), 'opened a verse detail screen');
+  await ev('history.back()');
+  await sleep(700);
+  ok(await ev('document.querySelector(\'#bottombar [data-tab="home"]\').classList.contains("on") && !!document.querySelector(".tiles")'),
+    'back from a sub-screen lands on Home');
+  await ev('document.querySelector(\'#bottombar [data-tab="today"]\').click()');
+  await sleep(550);
+  await ev('document.querySelector("#nav-settings").click()');
+  await sleep(550);
+  ok(await ev('!!document.querySelector(\'[data-theme-opt="dark"]\')'), 'settings opened from Today');
+  await ev('history.back()');
+  await sleep(700);
+  ok(await ev('(function(){var a=document.getElementById("app");return !!a && (a.textContent.indexOf("Today\\u2019s practice") >= 0 || !!a.querySelector("#skip-all, .ventry, .celebrate"));})()'),
+    'back from settings returns to the previous page (Today)');
   await ev('document.querySelector(\'#bottombar [data-tab="today"]\').click()');
   await sleep(400);
   ok(await ev('!!document.querySelector(".ventry")'), 'Today tab lists the due verse');
@@ -344,11 +398,12 @@ async function main() {
   ok(await ev('!!document.querySelector(".modal")'), 'back navigation also asks for confirmation');
   await ev('document.querySelector(\'[data-act="ok"]\').click()');
   await sleep(400);
-  ok(await ev('document.body.textContent.indexOf("Today\\u2019s practice") >= 0 || document.body.textContent.indexOf("Today\u2019s practice") >= 0'), 'confirmed exit lands on Today screen');
+  ok(await ev('document.querySelector(\'#bottombar [data-tab="home"]\').classList.contains("on") && !!document.querySelector(".tiles")'), 'confirmed exit lands on Home');
 
   console.log('\n== skip / undo ==');
-  // (we are already on the Today screen after the confirmed practice exit)
-  await sleep(200);
+  // the confirmed practice exit lands on Home; Today holds the skip controls
+  await ev('document.querySelector(\'#bottombar [data-tab="today"]\').click()');
+  await sleep(450);
   // skip all due
   const skipBtn = await ev('!!document.querySelector("#skip-all")');
   if (skipBtn) {
@@ -372,11 +427,18 @@ async function main() {
   ok(await ev('document.documentElement.getAttribute("data-textsize")') === 'large', 'text size applied');
   const st5 = await ev('JSON.parse(localStorage.getItem("vm_state_v1"))');
   ok(st5.settings.theme === 'dark' && st5.settings.textSize === 'large', 'appearance persisted');
+  await ev('document.querySelector(\'[data-theme-opt="amoled"]\').click()');
+  await sleep(350);
+  ok(await ev('document.documentElement.getAttribute("data-theme")') === 'amoled', 'AMOLED theme applied');
+  ok(await ev('document.querySelector("meta[name=\'theme-color\']").content') === '#000000', 'AMOLED mirrors true black to the status bar');
+  ok(await ev('JSON.parse(localStorage.getItem("vm_state_v1")).settings.theme') === 'amoled', 'AMOLED choice persisted');
+  await ev('document.querySelector(\'[data-theme-opt="dark"]\').click()');
+  await sleep(300);
 
   console.log('\n== browser back navigation walks app screens ==');
   await ev('history.back()');
   await sleep(400);
-  ok(await ev('document.body.textContent.indexOf("Today\\u2019s practice") >= 0 || document.body.textContent.indexOf("Today\u2019s practice") >= 0 || !!document.querySelector("#skip-all, #undo-skips, .ventry, .celebrate")'), 'back returns to the previous app screen (today)');
+  ok(await ev('(function(){var a=document.getElementById("app");return !!a && (a.textContent.indexOf("Today\\u2019s practice") >= 0 || !!a.querySelector("#skip-all, #undo-skips, .ventry, .celebrate"));})()'), 'back returns to the previous app screen (today)');
 
   console.log('\n== console / page errors ==');
   const realErrors = consoleErrors.filter(e => !/favicon|DevTools|Autofill|manifest/i.test(e));

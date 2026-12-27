@@ -91,6 +91,41 @@ html[data-theme="dark"]{
   --shadow-1: 0 1px 2px rgba(0,0,0,.35), 0 4px 14px rgba(0,0,0,.30);
   --shadow-2: 0 2px 6px rgba(0,0,0,.4), 0 16px 40px rgba(0,0,0,.42);
 }
+/* AMOLED: true-black canvas — pixels off on OLED, maximum contrast.
+   Same warm-gold accent as Dark; surfaces are near-black but keep a
+   hairline separation so cards remain legible. */
+html[data-theme="amoled"]{
+  color-scheme: dark;
+  --bg: #000000;
+  --bg-grad: radial-gradient(1100px 600px at 88% -12%, rgba(227,179,65,.07), transparent 60%),
+             radial-gradient(900px 520px at -12% 112%, rgba(88,101,242,.07), transparent 55%),
+             #000000;
+  --surface: #0a0b0f;
+  --surface-2: #121419;
+  --surface-3: #1a1d25;
+  --ink: #ece7da;
+  --ink-2: #b6b0a0;
+  --ink-3: #7e7969;
+  --line: rgba(236,231,218,.12);
+  --line-strong: rgba(236,231,218,.22);
+  --accent: #e3b341;
+  --accent-2: #f0c65e;
+  --accent-soft: rgba(227,179,65,.16);
+  --accent-ink: #1a1508;
+  --good: #6fcf97;
+  --good-soft: rgba(111,207,151,.14);
+  --bad: #f08a7a;
+  --bad-soft: rgba(240,138,122,.14);
+  --info: #8fb0ef;
+  --info-soft: rgba(143,176,239,.14);
+  --blank-bg: #14171f;
+  --blank-line: #8a743a;
+  --hero-grad: linear-gradient(135deg, #171c2e 0%, #241f0e 55%, #4a3a0c 100%);
+  --hero-ink: #f4e9cf;
+  --dot-off: #2a2f3d;
+  --shadow-1: 0 1px 2px rgba(0,0,0,.5), 0 4px 14px rgba(0,0,0,.45);
+  --shadow-2: 0 2px 6px rgba(0,0,0,.55), 0 16px 40px rgba(0,0,0,.5);
+}
 html[data-textsize="small"]{ font-size: 14.5px; }
 html[data-textsize="normal"]{ font-size: 16px; }
 html[data-textsize="large"]{ font-size: 18px; }
@@ -154,6 +189,17 @@ body{
   animation: slideOut .3s var(--ease) both;
 }
 @keyframes slideOut{ to{ opacity:0; transform: translateX(var(--slide-x, -100%)); } }
+/* dynamic pager drag: while a horizontal gesture is locked, both the live
+   screen and the neighbour preview go absolute + full-bleed so they can be
+   translated together with the finger (seamless edge-to-edge pager). The
+   screens keep #app's content inset via their own padding, so nothing jumps
+   when the class lands. JS clears inline transforms on settle. */
+#app.pager-drag{ min-height:100vh; }
+#app.pager-drag .screen{
+  position:absolute; top:0; left:0; right:0; margin:0;
+  padding:12px 14px 0; animation:none;
+}
+#app.pager-drag .screen.pager-new{ z-index:1; will-change:transform; }
 .card{
   background: var(--surface); border:1px solid var(--line); border-radius: var(--radius);
   box-shadow: var(--shadow-1); padding: 18px; margin-bottom: 14px;
@@ -489,17 +535,28 @@ html[data-theme="dark"] .modal-backdrop{ background: rgba(5,6,10,.6); }
   padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
   box-shadow: 0 -8px 28px rgba(20,18,12,.12);
 }
-html[data-theme="dark"] #bottombar{ box-shadow: 0 -8px 28px rgba(0,0,0,.45); }
+html[data-theme="dark"] #bottombar, html[data-theme="amoled"] #bottombar{ box-shadow: 0 -8px 28px rgba(0,0,0,.45); }
+/* sliding tab highlight: a pill that glides between tabs (tracks the finger
+   during a pager drag, animates on every tab change). The .bbtn.on class
+   only carries color/aria now — the pill IS the highlight. */
+.tabglide{
+  position:absolute; left:0; top:6px; bottom:calc(6px + env(safe-area-inset-bottom, 0px));
+  width:0; border-radius:13px; background: var(--accent-soft);
+  pointer-events:none; z-index:0;
+  transition: transform .3s var(--ease), width .3s var(--ease);
+  will-change: transform;
+}
+.tabglide.noanim, .tabglide.dragging{ transition:none; }
 .bbtn{
   appearance:none; border:0; background:none; cursor:pointer; font:inherit;
-  flex:1 1 0; min-height:50px; border-radius:13px;
+  flex:1 1 0; min-height:50px; border-radius:13px; position:relative; z-index:1;
   display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
   color: var(--ink-3); font-size:.68rem; font-weight:700; letter-spacing:.02em;
   -webkit-tap-highlight-color: transparent;
   transition: background .15s, color .15s, transform .12s var(--ease);
 }
 .bbtn svg{ width:22px; height:22px; }
-.bbtn.on{ color: var(--accent); background: var(--accent-soft); }
+.bbtn.on{ color: var(--accent); background:transparent; }
 .bbtn:active{ transform: scale(.94); }
 @media (max-width: 640px){
   /* dialogs become bottom sheets — thumb-friendly, one-handed */
