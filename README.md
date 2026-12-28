@@ -7,14 +7,18 @@ Ships as a single self-contained HTML file (desktop + mobile) and an Android APK
 - Translations: **BSB & WEB** (public domain), 31,102 verses each, 66 books, embedded in the app.
 - Method: 11 stages × 5 rounds/day, one stage per day. Day 1 you just study the verse;
   days 2–11 hide 10% more each day; day 12+ is daily full-verse review.
-- Design language "Scriptorium": warm parchment light / deep-indigo dark, serif scripture, gold accents.
+- Design language "Vesper" (desktop v3.0): dusk-indigo accent + candlelight brass on warm
+  paper (light) / charcoal (dark), serif scripture with a brass rubric rule signature.
+  Desktop-native shell: static sidebar + topbar, master-detail My Verses, command palette
+  (Ctrl/Cmd+K), keyboard shortcuts (T/V/A/B/S/H, `/`, `?`, Esc), practice streaks.
+  The mobile build keeps the earlier "Scriptorium" language.
 
 ## Repository layout
 
 | Path        | What it is |
 |-------------|------------|
 | `web/`      | Data pack (`bible-data.js`, 8 MB) + the original v1.x single-file PWA |
-| `desktop/`  | Desktop-first rebuild (Scriptorium UI), single-file `dist/VerseMemorizer.html` |
+| `desktop/`  | Desktop-first rebuild (Vesper UI v3.0), single-file `dist/VerseMemorizer.html` |
 | `mobile/`   | Thumb-first mobile rebuild: bottom tab bar (Home · Today · Verses · Add), direction-aware tab slides + horizontal swipe, bottom sheets, safe areas, immersive practice |
 | `mobile/android/` | Android wrapper (WebView shell, adaptive icon, status-bar bridge) + APK build script |
 | `megaprompt.md` | The governing spec both builds were verified against |
@@ -26,11 +30,19 @@ Each of `desktop/` and `mobile/` is standalone:
 
 ```
 node tools/build.js          # assemble dist/VerseMemorizer.html (data + core + UI)
-node tools/test.js           # 328-assertion headless unit suite (VMCore contract)
-node tools/browser_smoke.js  # CDP end-to-end flows in headless Chrome
+node tools/test.js           # 357-assertion headless unit suite (VMCore contract)
+node tools/browser_smoke.js  # CDP end-to-end flows in headless Chrome (95 checks)
 node tools/http_check.js     # PWA over http(s): SW + manifest checks
+node tools/anim_check.js     # frame-by-frame animation audit (19 checks, writes frames)
 node tools/shots.js          # review screenshots
 ```
+
+Desktop animation review artifacts: `desktop/tools/anim-shots/` (scrubbed frames per
+motion moment, produced by `anim_check.js`) and `desktop/tools/anim-reels/` (looping
+GIFs + tiled contact sheets assembled from those frames with ffmpeg). Every animation
+is captured by pausing its live Web Animations object and stepping `currentTime`
+across its full duration, so the recordings are deterministic, not screencast-rate
+dependent.
 
 `mobile/` additionally:
 
@@ -46,7 +58,12 @@ app's theme color is mirrored onto the native status bar. Signed with `android/v
 
 ## Quality gates
 
-- Desktop: 328 unit + 56 browser + 7 PWA-http checks — green.
+- Desktop: 357 unit + 95 browser + 19 animation + 7 PWA-http checks — green.
+  The animation gate scrubs every motion moment (screen transitions, toast/modal/
+  palette in **and** out, wrong-answer shake, staggered round-dot entrances,
+  progress-bar fill, focus ring, streak pop, theme crossfade, hover/press states)
+  and verifies the `prefers-reduced-motion` guard collapses durations, zeroes
+  stagger delays, keeps dots visible and preserves the current-dot emphasis.
 - Mobile: 328 unit + 93 browser (390×844 touch emulation, incl. a hit-tested
   swipe matrix: every tab swipes back and forth at neutral and form-control
   heights, plus dynamic pager mid-drag with screens-only finger tracking,
@@ -87,3 +104,15 @@ state changes (no glide, no crossfade, nothing trailing the transfer), while
 the screens keep the finger-tracking pager motion. Mid-drag the highlight
 deliberately stays on the source tab; it snaps to the destination at release,
 before the screens finish settling.
+
+v3.0 (desktop): the "Vesper" redesign — desktop-native shell (static sidebar +
+topbar, master-detail My Verses, command palette, keyboard shortcuts, streaks
+with milestone countdowns, Resting-today and Tomorrow panels that surface each
+verse's schedule). Full motion system: eased entrances for screens, toasts,
+modals, palette, round dots and progress bars; matching exits for toast/modal/
+palette; press/hover/focus feedback; a 300 ms theme crossfade; and a complete
+prefers-reduced-motion path. Every motion moment is verified frame-by-frame by
+tools/anim_check.js and recorded as looping GIFs (tools/anim-reels). Gates:
+357 unit + 95 browser + 19 animation + 7 PWA-http, all green; the UI went
+through the 1–10 scoring loop (beauty, intuitiveness, functionality,
+optimization, personalization, animations) to all-10s.

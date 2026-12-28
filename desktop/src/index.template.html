@@ -160,8 +160,9 @@ html.theming, html.theming *, html.theming *::before, html.theming *::after{
   appearance:none; border:none; background:transparent; cursor:pointer; font:inherit;
   display:flex; align-items:center; gap:11px; width:100%; text-align:left;
   padding: 9px 10px; border-radius: var(--r-sm); color: var(--ink-2);
-  position:relative; transition: background .14s, color .14s;
+  position:relative; transition: background .14s, color .14s, transform .1s var(--ease);
 }
+.navitem:active{ transform: scale(.985); }
 .navitem .nav-ico{ width:19px; height:19px; flex:none; display:inline-flex; }
 .navitem .nav-ico svg{ width:19px; height:19px; }
 .navitem .navlabel{ flex:1; font-size:.92rem; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -373,9 +374,11 @@ kbd{
 }
 .blank{
   display:inline-block; border:none; border-bottom: 2px solid var(--blank-line);
-  background: var(--blank-bg); border-radius: 5px 5px 0 0; color: var(--ink);
-  font: inherit; font-family: var(--font-serif); text-align:center; padding: 1px 4px;
-  margin: 0 1px; transition: border-color .15s, background .15s;
+  background: color-mix(in srgb, var(--blank-line) 16%, transparent);
+  border-radius: 4px 4px 0 0; color: var(--ink);
+  font: inherit; font-family: var(--font-serif); text-align:center;
+  padding: 0 4px 1px; margin: 0 1px; height: 1.5em; vertical-align: bottom;
+  transition: border-color .15s, background .15s;
 }
 .blank:focus{ outline:none; border-bottom-color: var(--accent); background: var(--accent-soft); }
 .blank.correct{ border-bottom-color: var(--good); background: var(--good-soft); color: var(--good); }
@@ -573,7 +576,7 @@ html[data-theme="dark"] .form-error{ color: var(--bad); }
 .help-step .hd{ color: var(--ink-2); font-size:.88rem; line-height:1.55; }
 
 /* ================= welcome (first run) ================= */
-.welcome{ display:grid; grid-template-columns: minmax(0,1.15fr) minmax(0,1fr); gap:18px; align-items:stretch; }
+.welcome{ display:grid; grid-template-columns: minmax(0,1.15fr) minmax(0,1fr); gap:18px; align-items:stretch; align-content:center; min-height: calc(100vh - 190px); }
 .welcome-hero{
   background: var(--hero-grad); color: var(--hero-ink); border-radius: var(--r-lg);
   padding: 42px 38px 34px; box-shadow: var(--shadow-2); position:relative; overflow:hidden;

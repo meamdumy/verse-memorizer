@@ -837,6 +837,12 @@
       reason = 'Stage ' + v.stage + ' unlocks tomorrow. Today\u2019s stage is finished \u2014 rest wins this round.';
     }
     setChrome({ title: C.refLabel(v.translation, v.abbrev, v.chapter, v.verse), meta: C.statusLabel(v, t) });
+    var tomorrow = !v.completed
+      ? '<div class="card tight" style="margin-top:14px">' +
+        '<div class="section-label" style="margin:0 0 8px">Tomorrow</div>' +
+        '<p class="form-note" style="margin:0">Stage ' + (v.stage + 1) + ' \u2014 ' + C.stageHiddenPct(v.stage + 1) + '% of words hidden, in 5 short rounds. Your progress, streak and everything else stay exactly as they are.</p>' +
+        '</div>'
+      : '';
     return '<div class="screen narrow">' +
       '<div class="card locked-card">' +
       '<div class="reason">' + ICON.info + '<span>' + esc(reason) + '</span></div>' +
@@ -844,8 +850,8 @@
       '<div class="btnrow" style="margin-top:18px">' +
       '<button class="btn btn-outline btn-block" id="l-extra">' + ICON.spark + 'Extra practice (optional)</button>' +
       '</div>' +
-      '<p class="form-note">Extra practice never counts toward today\u2019s stage — it\u2019s just a bonus rep.</p>' +
-      '</div></div>';
+      '<p class="form-note">Extra practice never counts toward today\u2019s stage \u2014 it\u2019s just a bonus rep.</p>' +
+      '</div>' + tomorrow + '</div>';
   };
 
   function bindLocked(root, params) {
