@@ -108,16 +108,30 @@
   // ------------------------------------------------------------------ modal
   var modalOpen = false;
   var modalConfirm = null; // resolve fn for confirm dialogs (null = static modal)
+  var modalCloseT = null;  // pending exit-animation timer
   function openModal(html) {
+    if (modalCloseT) { clearTimeout(modalCloseT); modalCloseT = null; }
     modalRoot.innerHTML = html;
+    modalRoot.classList.remove('closing');
     modalRoot.classList.add('open');
     modalOpen = true;
   }
   function closeModal() {
-    modalRoot.classList.remove('open');
-    modalRoot.innerHTML = '';
+    if (modalCloseT) { clearTimeout(modalCloseT); modalCloseT = null; }
     modalOpen = false;
     modalConfirm = null;
+    if (!modalRoot.classList.contains('open')) {
+      modalRoot.classList.remove('closing');
+      modalRoot.innerHTML = '';
+      return;
+    }
+    // play the exit animation, then tear down
+    modalRoot.classList.add('closing');
+    modalCloseT = setTimeout(function () {
+      modalCloseT = null;
+      modalRoot.classList.remove('open', 'closing');
+      modalRoot.innerHTML = '';
+    }, 185);
   }
   function confirmDialog(opts) {
     return new Promise(function (resolve) {
@@ -220,13 +234,27 @@
 
   function systemDark() { return !!(mqlDark && mqlDark.matches); }
 
+  var themeFadeT = null;
   function applyTheme() {
     var mode = state.settings.theme;
     var dark = mode === 'dark' || (mode === 'system' && systemDark());
-    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    var next = dark ? 'dark' : 'light';
+    var root = document.documentElement;
+    var prev = root.getAttribute('data-theme');
+    root.setAttribute('data-theme', next);
     var meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', dark ? '#14141d' : '#f2f1ee');
-    document.documentElement.setAttribute('data-textsize', state.settings.textSize || 'normal');
+    root.setAttribute('data-textsize', state.settings.textSize || 'normal');
+    // crossfade colours when the theme actually flips (skip on boot / reduced motion)
+    if (prev && prev !== next) {
+      var reduce = false;
+      try { reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+      if (!reduce) {
+        root.classList.add('theming');
+        if (themeFadeT) clearTimeout(themeFadeT);
+        themeFadeT = setTimeout(function () { themeFadeT = null; root.classList.remove('theming'); }, 340);
+      }
+    }
     // sidebar theme-cycle button reflects the current mode
     var ico = $('#theme-cycle-ico');
     var lbl = $('#theme-cycle-label');
@@ -557,6 +585,12 @@
     });
 
     var main;
+    var resting = vs.filter(function (v) { return !C.dueToday(v, t); });
+    var restingHTML = resting.length
+      ? '<div class="section-label">Resting today \u2014 ' + resting.length + ' verse' + (resting.length === 1 ? '' : 's') + '</div>' +
+        '<p class="lede">Spaced repetition at work \u2014 these come due on their own schedule. Tap any to peek.</p>' +
+        '<div id="dash-resting">' + resting.map(function (v) { return ventryHTML(v); }).join('') + '</div>'
+      : '';
     if (!vs.length) {
       main = emptyState(ICON.book, 'No verses yet',
         'Add a verse from the full Bible (BSB or WEB) and Day 1 starts today.',
@@ -564,18 +598,21 @@
     } else if (due.length) {
       main = '<div class="section-label" style="margin-top:2px">Due today \u2014 ' + due.length + ' verse' + (due.length === 1 ? '' : 's') + '</div>' +
         '<p class="lede">One stage per day \u2014 finishing early means done for today.</p>' +
-        due.map(function (v) { return ventryHTML(v); }).join('') +
-        '<div class="btnrow" style="margin-top:12px"><button class="btn btn-outline" id="skip-all">' + ICON.skip + 'Skip today (all)</button></div>';
+        '<div id="dash-due">' + due.map(function (v) { return ventryHTML(v); }).join('') + '</div>' +
+        '<div class="btnrow" style="margin-top:12px"><button class="btn btn-outline" id="skip-all">' + ICON.skip + 'Skip today (all)</button></div>' +
+        restingHTML;
     } else if (skippedToday) {
       main = '<div class="card celebrate"><div class="big brass">' + ICON.calendar + '</div>' +
         '<h2>Day skipped \u2014 nothing is lost</h2>' +
         '<p>Resume tomorrow at the same stage. ' + skippedToday + ' verse' + (skippedToday === 1 ? '' : 's') + ' marked as skipped today.</p>' +
-        '<button class="btn btn-primary" id="undo-skips">' + ICON.undo + 'Undo skip</button></div>';
+        '<button class="btn btn-primary" id="undo-skips">' + ICON.undo + 'Undo skip</button></div>' +
+        restingHTML;
     } else {
       main = '<div class="card celebrate"><div class="big">' + ICON.checkCircle + '</div>' +
         '<h2>All done for today!</h2>' +
         '<p>Every verse has been practiced. Sleep helps memory stick — come back tomorrow.</p>' +
-        '<button class="btn btn-solid" data-go="verses">Open My verses</button></div>';
+        '<button class="btn btn-solid" data-go="verses">Open My verses</button></div>' +
+        restingHTML;
     }
 
     var streak = state.settings.streak || 0;
@@ -723,7 +760,7 @@
       return ref.indexOf(q.toLowerCase()) >= 0 || status.indexOf(q.toLowerCase()) >= 0 || v.translation.indexOf(q) >= 0;
     }).length : vs.length;
     var cnt = $('#filter-count', contentRoot);
-    if (cnt) cnt.textContent = q ? shown + ' of ' + vs.length : String(vs.length);
+    if (cnt) cnt.textContent = q ? shown + ' of ' + vs.length : vs.length + ' saved';
     bindMdRows();
   }
 
@@ -748,7 +785,7 @@
       var vs = verseList();
       cnt.textContent = mdFilter.trim()
         ? $$('.ventry', root).length + ' of ' + vs.length
-        : String(vs.length);
+        : vs.length + ' saved';
     }
     var inner = $('#md-pane-inner', root);
     if (inner && params.vid && state.verses[params.vid]) bindDetailButtons(inner, params.vid);
@@ -1682,6 +1719,7 @@
   // command palette
   // ==================================================================
   var palOpen = false;
+  var palCloseT = null; // pending exit-animation timer
   var palItems = [];
   var palActive = 0;
   var palLastFocus = null;
@@ -1799,8 +1837,10 @@
 
   function openPalette() {
     if (palOpen) { palInput.focus(); palInput.select(); return; }
+    if (palCloseT) { clearTimeout(palCloseT); palCloseT = null; }
     palLastFocus = document.activeElement;
     palOpen = true;
+    palRoot.classList.remove('closing');
     palRoot.classList.add('open');
     palInput.value = '';
     palActive = 0;
@@ -1810,7 +1850,12 @@
   function closePalette() {
     if (!palOpen) return;
     palOpen = false;
-    palRoot.classList.remove('open');
+    // play the exit animation, then tear down
+    palRoot.classList.add('closing');
+    palCloseT = setTimeout(function () {
+      palCloseT = null;
+      palRoot.classList.remove('open', 'closing');
+    }, 160);
     if (palLastFocus && palLastFocus.focus) { try { palLastFocus.focus({ preventScroll: true }); } catch (e) {} }
     palLastFocus = null;
   }

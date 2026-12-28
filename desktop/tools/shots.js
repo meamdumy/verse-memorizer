@@ -149,7 +149,7 @@ async function main() {
   // 9. practice (dark) — reload; rom review mode (whole verse hidden)
   await ev('location.reload()');
   await sleep(2500);
-  await ev('document.querySelectorAll(".dash-main .ventry")[1].click()');
+  await ev("document.querySelector('#dash-due .ventry[data-vid=\"web:rom:8:28\"]').click()");
   await sleep(800);
   await shot('review-dark');
 

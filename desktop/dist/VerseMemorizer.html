@@ -117,8 +117,14 @@ body{
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible,
 [tabindex]:focus-visible, .navitem:focus-visible{
   outline: 2px solid var(--accent); outline-offset: 2px;
+  animation: focusRing .24s var(--ease);
 }
+@keyframes focusRing{ from{ outline-color: transparent; outline-offset: 0; } }
 #screen-heading:focus{ outline: none; }
+/* theme crossfade — <html class="theming"> is applied for ~340ms while switching */
+html.theming, html.theming *, html.theming *::before, html.theming *::after{
+  transition: background-color .3s ease, color .3s ease, border-color .3s ease !important;
+}
 
 /* scrollbars */
 #content::-webkit-scrollbar, .md-entries::-webkit-scrollbar, .checklist::-webkit-scrollbar,
@@ -183,7 +189,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   padding: 8px 11px; color: var(--ink-2); font-size:.83rem; font-weight:650;
 }
 .streak svg{ width:16px; height:16px; color: var(--ink-3); flex:none; }
-.streak.active{ background: var(--brass-soft); border-color: transparent; color: var(--brass); }
+.streak.active{ background: var(--brass-soft); border-color: transparent; color: var(--brass); animation: streakPop .5s var(--ease); }
+@keyframes streakPop{ 0%{ transform: scale(1); } 40%{ transform: scale(1.05); } 100%{ transform: scale(1); } }
 .streak.active svg{ color: var(--brass-2); }
 .streak .streak-n{ font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .cmdhint{
@@ -195,7 +202,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 .cmdhint:hover{ border-color: var(--line-strong); color: var(--ink-2); background: var(--surface-2); }
 .cmdhint svg{ width:15px; height:15px; flex:none; }
-.cmdhint span{ flex:1; }
+.cmdhint > span{ flex:none; display:inline-flex; }
+.cmdhint .cmd-label{ flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .themecyc{
   appearance:none; font:inherit; cursor:pointer;
   display:flex; align-items:center; gap:9px; width:100%;
@@ -310,7 +318,13 @@ kbd{
 /* ================= progress ================= */
 .prow{ display:flex; align-items:center; gap:10px; }
 .pbar{ height:6px; border-radius:99px; background: var(--surface-3); overflow:hidden; flex:1; }
-.pbar > i{ display:block; height:100%; border-radius:99px; background: linear-gradient(90deg, var(--accent), var(--brass-2)); transition: width .5s var(--ease); }
+.pbar > i{
+  display:block; height:100%; border-radius:99px;
+  background: linear-gradient(90deg, var(--accent), var(--brass-2));
+  transition: width .5s var(--ease);
+  animation: pbarFill .6s var(--ease); /* fills from zero whenever a bar is (re)drawn */
+}
+@keyframes pbarFill{ from{ width: 0; } }
 .pct{ font-family: var(--font-mono); font-size:.76rem; font-weight:700; color:var(--ink-2); font-variant-numeric: tabular-nums; min-width:3.4em; text-align:right; }
 
 /* ================= badges ================= */
@@ -379,9 +393,18 @@ kbd{
 .practice-banner.review{ background: var(--good-soft); }
 .practice-banner.extra{ background: var(--brass-soft); }
 .dots{ display:flex; gap:7px; margin: 2px 0 14px; align-items:center; }
-.dots i{ width:10px; height:10px; border-radius:99px; background: var(--dot-off); transition: background .25s, transform .25s; }
-.dots i.done{ background: var(--good); }
+.dots i{
+  width:10px; height:10px; border-radius:99px; background: var(--dot-off);
+  transition: background .25s, transform .25s;
+  animation: dotIn .3s var(--ease) both; /* staggered pop-in — dots are re-rendered each round */
+}
+.dots i:nth-of-type(2){ animation-delay:.05s; }
+.dots i:nth-of-type(3){ animation-delay:.1s; }
+.dots i:nth-of-type(4){ animation-delay:.15s; }
+.dots i:nth-of-type(5){ animation-delay:.2s; }
 .dots i.now{ background: var(--accent); transform: scale(1.3); }
+.dots i.done{ background: var(--good); } /* after .now: a completed current dot must win */
+@keyframes dotIn{ from{ transform: scale(0); opacity: 0; } }
 .dots .dots-label{ font-size:.74rem; color:var(--ink-3); font-weight:650; margin-left:6px; letter-spacing:.04em; }
 .actionbar{
   position: sticky; bottom: -1px; margin-top: 16px; z-index: 5;
@@ -608,6 +631,10 @@ html[data-theme="dark"] .toast{ background: var(--surface-3); color: var(--ink);
   animation: modalIn .22s var(--ease);
 }
 @keyframes modalIn{ from{ opacity:0; transform:translate(-50%,-46%) scale(.97);} to{ opacity:1; transform:translate(-50%,-50%) scale(1);} }
+#modal-root.closing .modal-backdrop{ animation: fadeOut .16s forwards; }
+#modal-root.closing .modal{ animation: modalOut .17s var(--ease) forwards; }
+@keyframes fadeOut{ to{ opacity:0; } }
+@keyframes modalOut{ to{ opacity:0; transform:translate(-50%,-47%) scale(.985); } }
 .modal h3{ margin:0 0 8px; font-family: var(--font-serif); font-size:1.2rem; }
 .modal p{ margin:0 0 16px; color: var(--ink-2); font-size:.92rem; line-height:1.55; }
 .modal .btnrow{ margin-top:4px; }
@@ -630,6 +657,9 @@ html[data-theme="dark"] .toast{ background: var(--surface-3); color: var(--ink);
   animation: palIn .18s var(--ease);
 }
 @keyframes palIn{ from{ opacity:0; transform:translateX(-50%) translateY(-8px) scale(.98);} to{ opacity:1; transform:translateX(-50%) translateY(0) scale(1);} }
+#palette-root.closing .pal-backdrop{ animation: fadeOut .13s forwards; }
+#palette-root.closing .pal-panel{ animation: palOut .15s var(--ease) forwards; }
+@keyframes palOut{ to{ opacity:0; transform:translateX(-50%) translateY(-6px) scale(.985); } }
 .pal-inputrow{ display:flex; align-items:center; gap:10px; padding: 13px 15px; border-bottom:1px solid var(--line); }
 .pal-inputrow svg{ width:17px; height:17px; color: var(--ink-3); flex:none; }
 #pal-input{
@@ -717,7 +747,7 @@ html[data-theme="dark"] .toast{ background: var(--surface-3); color: var(--ink);
 }
 
 @media (prefers-reduced-motion: reduce){
-  *, *::before, *::after{ animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  *, *::before, *::after{ animation-duration: .01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; transition-duration: .01ms !important; }
   #content{ scroll-behavior:auto; }
 }
 @media print{
@@ -774,7 +804,7 @@ html[data-theme="dark"] .toast{ background: var(--surface-3); color: var(--ink);
       </div>
       <button class="cmdhint" id="cmd-btn" title="Search or run a command (Ctrl+K)">
         <span aria-hidden="true" style="display:inline-flex"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg></span>
-        <span>Search or command…</span>
+        <span class="cmd-label">Search or command…</span>
         <kbd aria-hidden="true">Ctrl K</kbd>
       </button>
       <button class="themecyc" id="theme-cycle" title="Cycle theme">
@@ -1620,16 +1650,30 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
   // ------------------------------------------------------------------ modal
   var modalOpen = false;
   var modalConfirm = null; // resolve fn for confirm dialogs (null = static modal)
+  var modalCloseT = null;  // pending exit-animation timer
   function openModal(html) {
+    if (modalCloseT) { clearTimeout(modalCloseT); modalCloseT = null; }
     modalRoot.innerHTML = html;
+    modalRoot.classList.remove('closing');
     modalRoot.classList.add('open');
     modalOpen = true;
   }
   function closeModal() {
-    modalRoot.classList.remove('open');
-    modalRoot.innerHTML = '';
+    if (modalCloseT) { clearTimeout(modalCloseT); modalCloseT = null; }
     modalOpen = false;
     modalConfirm = null;
+    if (!modalRoot.classList.contains('open')) {
+      modalRoot.classList.remove('closing');
+      modalRoot.innerHTML = '';
+      return;
+    }
+    // play the exit animation, then tear down
+    modalRoot.classList.add('closing');
+    modalCloseT = setTimeout(function () {
+      modalCloseT = null;
+      modalRoot.classList.remove('open', 'closing');
+      modalRoot.innerHTML = '';
+    }, 185);
   }
   function confirmDialog(opts) {
     return new Promise(function (resolve) {
@@ -1732,13 +1776,27 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
 
   function systemDark() { return !!(mqlDark && mqlDark.matches); }
 
+  var themeFadeT = null;
   function applyTheme() {
     var mode = state.settings.theme;
     var dark = mode === 'dark' || (mode === 'system' && systemDark());
-    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    var next = dark ? 'dark' : 'light';
+    var root = document.documentElement;
+    var prev = root.getAttribute('data-theme');
+    root.setAttribute('data-theme', next);
     var meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', dark ? '#14141d' : '#f2f1ee');
-    document.documentElement.setAttribute('data-textsize', state.settings.textSize || 'normal');
+    root.setAttribute('data-textsize', state.settings.textSize || 'normal');
+    // crossfade colours when the theme actually flips (skip on boot / reduced motion)
+    if (prev && prev !== next) {
+      var reduce = false;
+      try { reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+      if (!reduce) {
+        root.classList.add('theming');
+        if (themeFadeT) clearTimeout(themeFadeT);
+        themeFadeT = setTimeout(function () { themeFadeT = null; root.classList.remove('theming'); }, 340);
+      }
+    }
     // sidebar theme-cycle button reflects the current mode
     var ico = $('#theme-cycle-ico');
     var lbl = $('#theme-cycle-label');
@@ -2069,6 +2127,12 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
     });
 
     var main;
+    var resting = vs.filter(function (v) { return !C.dueToday(v, t); });
+    var restingHTML = resting.length
+      ? '<div class="section-label">Resting today \u2014 ' + resting.length + ' verse' + (resting.length === 1 ? '' : 's') + '</div>' +
+        '<p class="lede">Spaced repetition at work \u2014 these come due on their own schedule. Tap any to peek.</p>' +
+        '<div id="dash-resting">' + resting.map(function (v) { return ventryHTML(v); }).join('') + '</div>'
+      : '';
     if (!vs.length) {
       main = emptyState(ICON.book, 'No verses yet',
         'Add a verse from the full Bible (BSB or WEB) and Day 1 starts today.',
@@ -2076,18 +2140,21 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
     } else if (due.length) {
       main = '<div class="section-label" style="margin-top:2px">Due today \u2014 ' + due.length + ' verse' + (due.length === 1 ? '' : 's') + '</div>' +
         '<p class="lede">One stage per day \u2014 finishing early means done for today.</p>' +
-        due.map(function (v) { return ventryHTML(v); }).join('') +
-        '<div class="btnrow" style="margin-top:12px"><button class="btn btn-outline" id="skip-all">' + ICON.skip + 'Skip today (all)</button></div>';
+        '<div id="dash-due">' + due.map(function (v) { return ventryHTML(v); }).join('') + '</div>' +
+        '<div class="btnrow" style="margin-top:12px"><button class="btn btn-outline" id="skip-all">' + ICON.skip + 'Skip today (all)</button></div>' +
+        restingHTML;
     } else if (skippedToday) {
       main = '<div class="card celebrate"><div class="big brass">' + ICON.calendar + '</div>' +
         '<h2>Day skipped \u2014 nothing is lost</h2>' +
         '<p>Resume tomorrow at the same stage. ' + skippedToday + ' verse' + (skippedToday === 1 ? '' : 's') + ' marked as skipped today.</p>' +
-        '<button class="btn btn-primary" id="undo-skips">' + ICON.undo + 'Undo skip</button></div>';
+        '<button class="btn btn-primary" id="undo-skips">' + ICON.undo + 'Undo skip</button></div>' +
+        restingHTML;
     } else {
       main = '<div class="card celebrate"><div class="big">' + ICON.checkCircle + '</div>' +
         '<h2>All done for today!</h2>' +
         '<p>Every verse has been practiced. Sleep helps memory stick — come back tomorrow.</p>' +
-        '<button class="btn btn-solid" data-go="verses">Open My verses</button></div>';
+        '<button class="btn btn-solid" data-go="verses">Open My verses</button></div>' +
+        restingHTML;
     }
 
     var streak = state.settings.streak || 0;
@@ -2235,7 +2302,7 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
       return ref.indexOf(q.toLowerCase()) >= 0 || status.indexOf(q.toLowerCase()) >= 0 || v.translation.indexOf(q) >= 0;
     }).length : vs.length;
     var cnt = $('#filter-count', contentRoot);
-    if (cnt) cnt.textContent = q ? shown + ' of ' + vs.length : String(vs.length);
+    if (cnt) cnt.textContent = q ? shown + ' of ' + vs.length : vs.length + ' saved';
     bindMdRows();
   }
 
@@ -2260,7 +2327,7 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
       var vs = verseList();
       cnt.textContent = mdFilter.trim()
         ? $$('.ventry', root).length + ' of ' + vs.length
-        : String(vs.length);
+        : vs.length + ' saved';
     }
     var inner = $('#md-pane-inner', root);
     if (inner && params.vid && state.verses[params.vid]) bindDetailButtons(inner, params.vid);
@@ -3194,6 +3261,7 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
   // command palette
   // ==================================================================
   var palOpen = false;
+  var palCloseT = null; // pending exit-animation timer
   var palItems = [];
   var palActive = 0;
   var palLastFocus = null;
@@ -3311,8 +3379,10 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
 
   function openPalette() {
     if (palOpen) { palInput.focus(); palInput.select(); return; }
+    if (palCloseT) { clearTimeout(palCloseT); palCloseT = null; }
     palLastFocus = document.activeElement;
     palOpen = true;
+    palRoot.classList.remove('closing');
     palRoot.classList.add('open');
     palInput.value = '';
     palActive = 0;
@@ -3322,7 +3392,12 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
   function closePalette() {
     if (!palOpen) return;
     palOpen = false;
-    palRoot.classList.remove('open');
+    // play the exit animation, then tear down
+    palRoot.classList.add('closing');
+    palCloseT = setTimeout(function () {
+      palCloseT = null;
+      palRoot.classList.remove('open', 'closing');
+    }, 160);
     if (palLastFocus && palLastFocus.focus) { try { palLastFocus.focus({ preventScroll: true }); } catch (e) {} }
     palLastFocus = null;
   }

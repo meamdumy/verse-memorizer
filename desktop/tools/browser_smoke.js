@@ -160,9 +160,9 @@ async function main() {
   ok(await heading() === 'Today', 'T returns to Today');
 
   console.log('\n== Day 1 practice ==');
-  ok(await ev('!!document.querySelector(".dash-main .ventry")'), 'dashboard lists the due verse');
+  ok(await ev('!!document.querySelector("#dash-due .ventry")'), 'dashboard lists the due verse');
   ok(await bodyHas('Day 1 — read the verse'), 'status label Day 1');
-  await ev('document.querySelector(".dash-main .ventry").click()');
+  await ev('document.querySelector("#dash-due .ventry").click()');
   await sleep(400);
   ok(await ev('!!document.querySelector("#p-studied")'), 'Day 1 read-and-confirm screen');
   ok(await bodyHas('I\u2019ve studied it'), 'confirm button present');
@@ -255,9 +255,11 @@ async function main() {
   await ev('location.reload()');
   await sleep(2500);
   ok(await ev('!!document.querySelector(".dash")'), 'app reboots to the dashboard after reload');
-  ok(await ev('document.querySelectorAll(".dash-main .ventry").length') === 1, 'only the stage-3 verse is due (john locked until tomorrow), got ' + await ev('document.querySelectorAll(".dash-main .ventry").length'));
-  ok(await ev('document.querySelector(".dash-main .ventry").getAttribute("data-vid")') === 'bsb:ps:23:1', 'due verse is the seeded psalm');
-  await ev('document.querySelector(".dash-main .ventry").click()');
+  ok(await ev('document.querySelectorAll("#dash-due .ventry").length') === 1, 'only the stage-3 verse is due (john locked until tomorrow), got ' + await ev('document.querySelectorAll("#dash-due .ventry").length'));
+  ok(await ev('document.querySelector("#dash-due .ventry").getAttribute("data-vid")') === 'bsb:ps:23:1', 'due verse is the seeded psalm');
+  ok(await ev(`!!document.querySelector("#dash-resting .ventry[data-vid='bsb:john:3:16']")`), 'locked john is listed under Resting today');
+  ok(await bodyHas('Resting today'), 'resting section explains itself');
+  await ev('document.querySelector("#dash-due .ventry").click()');
   await sleep(500);
   const blanks = await ev('document.querySelectorAll("input.blank").length');
   ok(blanks > 0, 'stage-3 practice shows blanks (' + blanks + ')');
@@ -295,7 +297,7 @@ async function main() {
   await sleep(300);
   await ev('location.reload()');
   await sleep(2500);
-  await ev('document.querySelector(".dash-main .ventry").click()');
+  await ev('document.querySelector("#dash-due .ventry").click()');
   await sleep(500);
   ok(await bodyHas('Round 2 of 5'), 'resumed at round 2 after reload');
 
@@ -334,7 +336,7 @@ async function main() {
     ok(await bodyHas('Day skipped'), 'skip-all → day skipped state');
     await ev('document.querySelector("#undo-skips").click()');
     await sleep(400);
-    ok(await ev('document.querySelectorAll(".dash-main .ventry").length') >= 1, 'undo skip restores due list');
+    ok(await ev('document.querySelectorAll("#dash-due .ventry").length') >= 1, 'undo skip restores due list');
   } else { ok(false, 'skip-all button present'); }
 
   console.log('\n== theme & text size via settings ==');
