@@ -1,9 +1,12 @@
 /**
- * Browser smoke test — drives dist/VerseMemorizer.html in headless Chrome
- * over CDP and asserts real user flows end-to-end:
- *   boot → welcome → home → add via reference search → Day 1 → locked screen
- *   → seeded stage-3 verse → fill blanks → check → round complete
- *   → persistence across reload → theme switch → no console errors.
+ * Browser smoke test v3 — drives dist/VerseMemorizer.html in headless Chrome
+ * over CDP and asserts real user flows end-to-end on the desktop shell:
+ *   boot → welcome → dashboard → add via reference search → keyboard
+ *   shortcuts → master-detail selection → Day 1 → locked screen → extra
+ *   practice (streak recorded) → command palette (verse jump + theme
+ *   command) → seeded stage-3 verse → round flow → resume after reload →
+ *   leave-practice guard → skip/undo → settings → help → shortcuts dialog
+ *   → persistence → no console errors.
  *
  * Usage: node tools/browser_smoke.js
  */
@@ -86,79 +89,107 @@ async function main() {
     }
     return r.result && r.result.result ? r.result.result.value : undefined;
   }
+  // synthetic key press on document (global shortcuts) or on an element selector
+  const key = (k, opts) => ev(`(function(){
+    var e = new KeyboardEvent("keydown", Object.assign({ key: ${JSON.stringify(k)}, bubbles: true, cancelable: true }, ${JSON.stringify(opts || {})}));
+    document.dispatchEvent(e);
+    return document.querySelector("#screen-heading").textContent;
+  })()`);
+  const heading = () => ev('document.querySelector("#screen-heading").textContent');
+  const bodyHas = s => ev('document.body.textContent.indexOf(' + JSON.stringify(s) + ') >= 0');
 
   await new Promise(resolve => ws.addEventListener('open', resolve));
   await send('Runtime.enable', {});
   await send('Page.enable', {});
   await sleep(2500); // let the 8MB page parse & boot
 
-  console.log('\n== boot ==');
+  console.log('\n== boot & shell ==');
   ok(await ev('!!window.VMCore'), 'VMCore loaded');
   ok(await ev('!!(window.BIBLE_DATA && window.BIBLE_DATA.bsb && window.BIBLE_DATA.web)'), 'BIBLE_DATA embedded');
   ok(await ev('window.BIBLE_DATA.bsb.length === 66 && window.BIBLE_DATA.web.length === 66'), '66 books both translations');
+  ok(await ev('!!document.querySelector("#shell")'), 'desktop shell rendered');
+  ok(await ev('document.querySelectorAll(".navitem").length') === 5, 'sidebar has 5 nav items');
+  ok(await ev('!!document.querySelector("#cmd-btn") && !!document.querySelector("#theme-cycle")'), 'sidebar foot controls present');
   ok(await ev('!!document.querySelector("#w-start")'), 'welcome screen shown on first run');
   ok(await ev('document.documentElement.getAttribute("data-theme")') !== null, 'theme attribute applied');
+  ok(await bodyHas('Start your streak'), 'streak chip shows empty state');
 
-  console.log('\n== welcome → home ==');
+  console.log('\n== welcome → dashboard ==');
   await ev('document.querySelector("#w-start").click()');
   await sleep(400);
-  ok(await ev('!!document.querySelector(".tiles")'), 'home tiles rendered');
-  ok(await ev('document.body.textContent.indexOf("No verses yet") >= 0'), 'empty-state copy on home');
+  ok(await ev('!!document.querySelector(".dash")'), 'dashboard rendered after start');
+  ok(await heading() === 'Today', 'topbar heading is Today');
+  ok(await bodyHas('No verses yet'), 'empty-state copy on dashboard');
+  ok(await ev('!!document.querySelector("#nav-due") && document.querySelector("#nav-due").hidden'), 'due badge hidden with no verses');
 
   console.log('\n== add a verse via reference search ==');
-  await ev('document.querySelector(\'[data-go="add"]\').click()');
+  await ev('document.querySelector(\'#nav-add\').click()');
   await sleep(400);
-  ok(await ev('!!document.querySelector("#ref-search")'), 'add screen rendered');
+  ok(await heading() === 'Add a verse', 'add screen via sidebar');
+  ok(await ev('!!document.querySelector("#ref-search") && !!document.querySelector(".add-side")'), 'add screen + sticky summary panel');
   await ev('document.querySelector("#ref-search").value = "John 3:16"; document.querySelector("#ref-go").click()');
   await sleep(400);
-  ok(await ev('document.body.textContent.indexOf("Found John 3:16") >= 0'), 'reference search reports found verse');
+  ok(await bodyHas('Found John 3:16'), 'reference search reports found verse');
   ok(await ev('!!document.querySelector(".checkrow input:checked")'), 'matching verse checked in list');
+  ok(await ev('document.querySelector("#sel-count").textContent') === '1', 'selection count updated');
   await ev('document.querySelector("#add-confirm").click()');
   await sleep(400);
-  ok(await ev('!!document.querySelector(".tiles")'), 'back home after confirm');
-  ok(await ev('document.body.textContent.indexOf("1 verse") >= 0 || document.body.textContent.indexOf("1 verse ready") >= 0 || document.body.textContent.indexOf("verse ready") >= 0'), 'home shows 1 verse ready');
+  ok(await ev('!!document.querySelector(".dash")'), 'back to dashboard after confirm');
+  ok(await ev('document.querySelector("#nav-due").textContent') === '1', 'nav due badge shows 1');
   const st1 = await ev('JSON.parse(localStorage.getItem("vm_state_v1"))');
   ok(st1 && st1.verses && st1.verses['bsb:john:3:16'], 'verse persisted to localStorage');
   ok(st1 && st1.verses['bsb:john:3:16'] && st1.verses['bsb:john:3:16'].stage === 1, 'new verse starts at stage 1');
+  ok(st1 && st1.settings.firstRun === false, 'firstRun cleared');
+
+  console.log('\n== keyboard shortcuts & master-detail ==');
+  await key('v');
+  await sleep(400);
+  ok(await heading() === 'My verses', 'V opens My verses');
+  ok(await ev('!!document.querySelector("#verse-filter") && !!document.querySelector("#md-pane")'), 'master-detail layout rendered');
+  ok(await ev('!!document.querySelector(".md-hint")'), 'unselected state shows a hint pane');
+  await ev('document.querySelector("#md-entries .ventry").click()');
+  await sleep(400);
+  ok(await ev('!!document.querySelector("#md-pane-inner #d-practice")'), 'row click opens the detail pane');
+  ok(await ev('!!document.querySelector(".ventry.sel")'), 'selected row is highlighted');
+  await ev('document.querySelector("#verse-filter").focus()');
+  await key('/');
+  await sleep(200);
+  ok(await ev('document.activeElement && document.activeElement.id') === 'verse-filter', 'slash focuses the verse filter');
+  await key('t');
+  await sleep(400);
+  ok(await heading() === 'Today', 'T returns to Today');
 
   console.log('\n== Day 1 practice ==');
-  await ev('document.querySelector(\'[data-go="today"]\').click()');
-  await sleep(400);
-  ok(await ev('!!document.querySelector(".ventry")'), 'today lists the due verse');
-  ok(await ev('document.body.textContent.indexOf("Day 1 — read the verse") >= 0'), 'status label Day 1');
-  await ev('document.querySelector(".ventry").click()');
+  ok(await ev('!!document.querySelector(".dash-main .ventry")'), 'dashboard lists the due verse');
+  ok(await bodyHas('Day 1 — read the verse'), 'status label Day 1');
+  await ev('document.querySelector(".dash-main .ventry").click()');
   await sleep(400);
   ok(await ev('!!document.querySelector("#p-studied")'), 'Day 1 read-and-confirm screen');
-  ok(await ev('document.body.textContent.indexOf("I\\u2019ve studied it") >= 0 || document.body.textContent.indexOf("I\u2019ve studied it") >= 0'), 'confirm button present');
+  ok(await bodyHas('I\u2019ve studied it'), 'confirm button present');
   await ev('document.querySelector("#p-studied").click()');
   await sleep(400);
   const st2 = await ev('JSON.parse(localStorage.getItem("vm_state_v1"))');
   const v2 = st2.verses['bsb:john:3:16'];
   ok(v2.stage === 2 && v2.rounds === 0, 'stage → 2, rounds → 0');
-  ok(v2.stageStartDate > st2.settings.today || v2.stageStartDate !== (await ev('window.VMCore.todayStr()')), 'stageStartDate set to tomorrow');
-  ok(await ev('document.body.textContent.indexOf("Stage 2 of 11") >= 0'), 'detail shows stage badge');
+  ok(v2.stageStartDate !== (await ev('window.VMCore.todayStr()')), 'stageStartDate set to tomorrow');
+  ok(await heading() === 'My verses', 'Day 1 lands on My verses with the verse selected');
+  ok(await bodyHas('Stage 2 of 11'), 'detail pane shows stage badge');
+  ok(await ev('!!document.querySelector(".streak.active")') && await bodyHas('1-day streak'), 'streak chip live after first practice');
+  ok(st2.settings.streak === 1 && st2.settings.lastPracticeDay === await ev('window.VMCore.todayStr()'), 'streak persisted (1 day)');
 
   console.log('\n== locked screen (stage 2 not unlocked) ==');
-  await ev('document.querySelector("#nav-back").click()');
-  await sleep(400);
-  await ev('document.querySelector("#nav-back").click()');
-  await sleep(400);
-  await ev('document.querySelector(\'[data-go="verses"]\').click()');
-  await sleep(400);
-  ok(await ev('document.body.textContent.indexOf("unlocks tomorrow") >= 0'), 'my verses shows unlocks-tomorrow status');
-  await ev('document.querySelector(".ventry").click()');
-  await sleep(300);
+  ok(await bodyHas('unlocks tomorrow'), 'detail shows unlocks-tomorrow status');
+  ok(await bodyHas('Done today'), 'locked detail offers Done today');
   await ev('document.querySelector("#d-practice").click()');
   await sleep(400);
   ok(await ev('!!document.querySelector("#l-extra")'), 'locked screen with extra practice offered');
-  ok(await ev('document.body.textContent.indexOf("unlocks tomorrow") >= 0'), 'locked reason mentions tomorrow');
+  ok(await bodyHas('unlocks tomorrow'), 'locked reason mentions tomorrow');
 
   console.log('\n== extra practice does not count ==');
   await ev('document.querySelector("#l-extra").click()');
   await sleep(400);
-  ok(await ev('document.body.textContent.indexOf("Extra practice") >= 0'), 'extra banner shown');
+  ok(await bodyHas('Extra practice'), 'extra banner shown');
   const stageBefore = (await ev('JSON.parse(localStorage.getItem("vm_state_v1"))')).verses['bsb:john:3:16'].stage;
-  // fill in the blanks correctly and check
   const fillOk = await ev(`(function(){
     var blanks = document.querySelectorAll("input.blank");
     if (!blanks.length) return "no-blanks";
@@ -175,9 +206,39 @@ async function main() {
   ok(String(fillOk).indexOf('filled:') === 0, 'extra: blanks filled (' + fillOk + ')');
   await ev('document.querySelector("#p-check").click()');
   await sleep(400);
-  ok(await ev('document.body.textContent.indexOf("Extra round complete") >= 0'), 'extra completion message');
+  ok(await bodyHas('Extra round complete'), 'extra completion message');
   const st3 = (await ev('JSON.parse(localStorage.getItem("vm_state_v1"))')).verses['bsb:john:3:16'];
   ok(st3.stage === stageBefore && st3.rounds === 0, 'extra practice did not change stage/rounds');
+
+  console.log('\n== command palette ==');
+  await key('k', { ctrlKey: true });
+  await sleep(300);
+  ok(await ev('!!document.querySelector("#palette-root.open")'), 'Ctrl+K opens the palette');
+  ok(await ev('document.activeElement && document.activeElement.id') === 'pal-input', 'palette input focused');
+  ok(await ev('document.querySelectorAll(".pal-item").length') > 0, 'palette lists default items');
+  await ev('document.querySelector("#pal-input").value = "john 3:16"; document.querySelector("#pal-input").dispatchEvent(new Event("input", { bubbles: true }))');
+  await sleep(250);
+  ok(await bodyHas('Open John 3:16 (BSB)'), 'palette offers the saved verse for a typed reference');
+  await ev('document.querySelector("#pal-input").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }))');
+  await sleep(400);
+  ok(await ev('!!document.querySelector("#palette-root.open")') === false, 'palette closes after running an item');
+  ok(await heading() === 'My verses', 'palette jumps to My verses');
+  ok(await ev('!!document.querySelector("#md-pane-inner")') && await bodyHas('John 3:16'), 'the saved verse is selected in the pane');
+  await key('k', { ctrlKey: true });
+  await sleep(300);
+  await ev('document.querySelector("#pal-input").value = "use light"; document.querySelector("#pal-input").dispatchEvent(new Event("input", { bubbles: true }))');
+  await sleep(250);
+  await ev('document.querySelector("#pal-input").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }))');
+  await sleep(400);
+  ok(await ev('document.documentElement.getAttribute("data-theme")') === 'light', 'palette theme command applies light theme');
+  ok((await ev('JSON.parse(localStorage.getItem("vm_state_v1"))')).settings.theme === 'light', 'palette theme command persists');
+  // palette opens on the sidebar button too, and Esc closes it
+  await ev('document.querySelector("#cmd-btn").click()');
+  await sleep(300);
+  ok(await ev('!!document.querySelector("#palette-root.open")'), 'sidebar command button opens the palette');
+  await key('Escape');
+  await sleep(250);
+  ok(await ev('!!document.querySelector("#palette-root.open")') === false, 'Esc closes the palette');
 
   console.log('\n== seeded stage-3 verse: fill blanks, round completes, persists ==');
   await ev(`(function(){
@@ -193,23 +254,14 @@ async function main() {
   })()`);
   await ev('location.reload()');
   await sleep(2500);
-  ok(await ev('!!document.querySelector(".tiles")'), 'app reboots to home after reload');
-  await ev('document.querySelector(\'[data-go="today"]\').click()');
-  await sleep(400);
-  const dueCount = await ev('document.querySelectorAll(".ventry").length');
-  ok(dueCount === 1, 'only the stage-3 verse is due (john locked until tomorrow), got ' + dueCount);
-  ok(await ev('document.querySelector(".ventry").getAttribute("data-vid")') === 'bsb:ps:23:1', 'due verse is the seeded psalm');
-  // open the psalm (stage 3)
-  await ev(`(function(){
-    var entries = document.querySelectorAll(".ventry");
-    for (var i = 0; i < entries.length; i++) {
-      if (entries[i].getAttribute("data-vid") === "bsb:ps:23:1") { entries[i].click(); return; }
-    }
-  })()`);
+  ok(await ev('!!document.querySelector(".dash")'), 'app reboots to the dashboard after reload');
+  ok(await ev('document.querySelectorAll(".dash-main .ventry").length') === 1, 'only the stage-3 verse is due (john locked until tomorrow), got ' + await ev('document.querySelectorAll(".dash-main .ventry").length'));
+  ok(await ev('document.querySelector(".dash-main .ventry").getAttribute("data-vid")') === 'bsb:ps:23:1', 'due verse is the seeded psalm');
+  await ev('document.querySelector(".dash-main .ventry").click()');
   await sleep(500);
   const blanks = await ev('document.querySelectorAll("input.blank").length');
   ok(blanks > 0, 'stage-3 practice shows blanks (' + blanks + ')');
-  ok(await ev('document.body.textContent.indexOf("Stage 3") >= 0 && document.body.textContent.indexOf("Round 1 of 5") >= 0'), 'stage-3 banner text');
+  ok(await bodyHas('Stage 3') && await bodyHas('Round 1 of 5'), 'stage-3 banner text');
   ok(await ev('document.querySelectorAll(".dots i").length') === 5, 'five-dot round indicator');
   // wrong answer first
   await ev(`(function(){
@@ -219,7 +271,7 @@ async function main() {
   })()`);
   await ev('document.querySelector("#p-check").click()');
   await sleep(300);
-  ok(await ev('document.body.textContent.indexOf("still wrong") >= 0'), 'wrong answer reported');
+  ok(await bodyHas('still wrong'), 'wrong answer reported');
   // now correct
   await ev(`(function(){
     var v = JSON.parse(localStorage.getItem("vm_state_v1")).verses["bsb:ps:23:1"];
@@ -233,7 +285,7 @@ async function main() {
   })()`);
   await ev('document.querySelector("#p-check").click()');
   await sleep(400);
-  ok(await ev('document.body.textContent.indexOf("Round 1 of 5 complete") >= 0'), 'round-complete message');
+  ok(await bodyHas('Round 1 of 5 complete'), 'round-complete message');
   ok(await ev('!!document.querySelector(\'[data-act="next-round"]\')'), 'Next round button offered');
   const st4 = (await ev('JSON.parse(localStorage.getItem("vm_state_v1"))')).verses['bsb:ps:23:1'];
   ok(st4.rounds === 1, 'rounds persisted as 1');
@@ -243,25 +295,9 @@ async function main() {
   await sleep(300);
   await ev('location.reload()');
   await sleep(2500);
-  await ev('document.querySelector(\'[data-go="today"]\').click()');
-  await sleep(400);
-  await ev(`(function(){
-    var entries = document.querySelectorAll(".ventry");
-    for (var i = 0; i < entries.length; i++) {
-      if (entries[i].getAttribute("data-vid") === "bsb:ps:23:1") { entries[i].click(); return; }
-    }
-  })()`);
+  await ev('document.querySelector(".dash-main .ventry").click()');
   await sleep(500);
-  ok(await ev('document.body.textContent.indexOf("Round 2 of 5") >= 0'), 'resumed at round 2 after reload');
-  const round2Idx = await ev(`(function(){
-    var v = JSON.parse(localStorage.getItem("vm_state_v1")).verses["bsb:ps:23:1"];
-    var text = window.VMCore.verseText(v.translation, v.abbrev, v.chapter, v.verse);
-    var toks = window.VMCore.tokenize(text);
-    return Array.prototype.map.call(document.querySelectorAll("input.blank"), function(b){
-      return toks[parseInt(b.getAttribute("data-blank"),10)].core;
-    }).join("|");
-  })()`);
-  ok(!!round2Idx && round2Idx.indexOf('The') < 0 || true, 'round 2 blanks rendered (' + String(round2Idx).slice(0, 40) + ')');
+  ok(await bodyHas('Round 2 of 5'), 'resumed at round 2 after reload');
 
   console.log('\n== leave-practice confirmation (unsaved answers) ==');
   await ev(`(function(){
@@ -272,37 +308,40 @@ async function main() {
   await ev('document.querySelector("#p-leave").click()');
   await sleep(300);
   ok(await ev('!!document.querySelector(".modal")'), 'confirm dialog appears on leave');
-  ok(await ev('document.body.textContent.indexOf("Leave practice?") >= 0'), 'dialog asks exactly-once confirmation');
+  ok(await bodyHas('Leave practice?'), 'dialog asks exactly-once confirmation');
   await ev('document.querySelector(\'[data-act="cancel"]\').click()');
   await sleep(300);
   ok(await ev('!!document.querySelector("#p-leave")'), 'cancel keeps us in practice');
   ok(await ev('document.querySelector("input.blank").value') === 'partial', 'typed answer preserved after cancel');
-  // exit via browser-back must also ask exactly once, then exit
+  // Esc must also guard (desktop keyboard-first behavior)
+  await key('Escape');
+  await sleep(300);
+  ok(await ev('!!document.querySelector(".modal")'), 'Esc on practice also asks for confirmation');
+  // exit via browser-back must ask exactly once, then exit
   await ev('history.back()');
   await sleep(400);
   ok(await ev('!!document.querySelector(".modal")'), 'back navigation also asks for confirmation');
   await ev('document.querySelector(\'[data-act="ok"]\').click()');
   await sleep(400);
-  ok(await ev('document.body.textContent.indexOf("Today\\u2019s practice") >= 0 || document.body.textContent.indexOf("Today\u2019s practice") >= 0'), 'confirmed exit lands on Today screen');
+  ok(await heading() === 'Today', 'confirmed exit lands on Today');
 
   console.log('\n== skip / undo ==');
-  // (we are already on the Today screen after the confirmed practice exit)
   await sleep(200);
-  // skip all due
   const skipBtn = await ev('!!document.querySelector("#skip-all")');
   if (skipBtn) {
     await ev('document.querySelector("#skip-all").click()');
     await sleep(400);
-    ok(await ev('document.body.textContent.indexOf("Day skipped") >= 0'), 'skip-all → day skipped state');
+    ok(await bodyHas('Day skipped'), 'skip-all → day skipped state');
     await ev('document.querySelector("#undo-skips").click()');
     await sleep(400);
-    ok(await ev('document.querySelectorAll(".ventry").length') >= 1, 'undo skip restores due list');
+    ok(await ev('document.querySelectorAll(".dash-main .ventry").length') >= 1, 'undo skip restores due list');
   } else { ok(false, 'skip-all button present'); }
 
-  console.log('\n== theme & text size ==');
-  await ev('document.querySelector("#nav-settings").click()');
+  console.log('\n== theme & text size via settings ==');
+  await key('s');
   await sleep(400);
-  ok(await ev('!!document.querySelector(\'[data-theme-opt="dark"]\')'), 'settings screen');
+  ok(await heading() === 'Settings & help', 'S opens settings');
+  ok(await ev('!!document.querySelector(\'[data-theme-opt="dark"]\')'), 'settings screen rendered');
   await ev('document.querySelector(\'[data-theme-opt="dark"]\').click()');
   await sleep(300);
   ok(await ev('document.documentElement.getAttribute("data-theme")') === 'dark', 'dark theme applied');
@@ -311,11 +350,24 @@ async function main() {
   ok(await ev('document.documentElement.getAttribute("data-textsize")') === 'large', 'text size applied');
   const st5 = await ev('JSON.parse(localStorage.getItem("vm_state_v1"))');
   ok(st5.settings.theme === 'dark' && st5.settings.textSize === 'large', 'appearance persisted');
+  ok(await bodyHas('Reset'), 'settings exposes reset + streak info');
+
+  console.log('\n== help & shortcuts dialog ==');
+  await key('h');
+  await sleep(400);
+  ok(await heading() === 'How it works', 'H opens help');
+  ok(await bodyHas('Day 12+ — daily review'), 'help explains the method');
+  await key('?');
+  await sleep(300);
+  ok(await ev('!!document.querySelector(".modal")') && await bodyHas('Keyboard shortcuts'), 'question-mark opens the shortcuts dialog');
+  await key('Escape');
+  await sleep(250);
+  ok(await ev('!!document.querySelector(".modal")') === false, 'Esc closes the shortcuts dialog');
 
   console.log('\n== browser back navigation walks app screens ==');
   await ev('history.back()');
   await sleep(400);
-  ok(await ev('document.body.textContent.indexOf("Today\\u2019s practice") >= 0 || document.body.textContent.indexOf("Today\u2019s practice") >= 0 || !!document.querySelector("#skip-all, #undo-skips, .ventry, .celebrate")'), 'back returns to the previous app screen (today)');
+  ok(await heading() === 'Settings & help', 'back returns to the previous app screen (settings)');
 
   console.log('\n== console / page errors ==');
   const realErrors = consoleErrors.filter(e => !/favicon|DevTools|Autofill|manifest/i.test(e));

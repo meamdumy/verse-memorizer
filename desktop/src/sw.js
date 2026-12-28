@@ -7,8 +7,8 @@
  * service worker at all, and registers a blob-URL copy when this file is absent.
  */
 'use strict';
-var CACHE = 'vm-shell-v1';
-var ASSET_CACHE = 'vm-assets-v1';
+var CACHE = 'vm-shell-v2';
+var ASSET_CACHE = 'vm-assets-v2';
 
 self.addEventListener('install', function () { self.skipWaiting(); });
 

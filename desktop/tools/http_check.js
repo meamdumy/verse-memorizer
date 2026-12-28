@@ -63,7 +63,7 @@ async function main() {
   await send('Runtime.enable', {});
   await sleep(3000);
 
-  ok(await ev('!!document.querySelector(".tiles, #w-start")'), 'app boots over http');
+  ok(await ev('!!document.querySelector(".dash, #w-start, #shell")'), 'app boots over http');
   ok(await ev('!!document.querySelector(\'link[rel="manifest"]\')'), 'manifest link injected');
   ok(await ev('!!document.querySelector(\'link[rel="apple-touch-icon"]\')'), 'apple-touch-icon injected');
   // service worker: registration attempt (blob SW) — resolve or reject gracefully

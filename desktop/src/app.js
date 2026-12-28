@@ -1,20 +1,24 @@
 /**
- * Verse Memorizer — application UI layer.
- * Screens, navigation stack, practice sessions, settings, reminders, PWA glue.
- * All behavior comes from the spec; pure logic lives in VMCore (core.js).
+ * Verse Memorizer v3 — desktop application UI layer ("Vesper" design).
+ *
+ * Desktop-native shell: sidebar navigation, master-detail My Verses,
+ * command palette (Ctrl/Cmd+K), keyboard shortcuts, focus-mode practice,
+ * streak tracking. All behavior comes from the spec (megaprompt.md);
+ * pure logic lives in VMCore (core.js).
  */
 (function () {
   'use strict';
   var C = window.VMCore;
   // Service worker source, injected at build time (see tools/build.js).
   var SW_CODE = /*__SW_CODE__*/"";
+  var APP_VERSION = '3.0.0';
 
   // ------------------------------------------------------------------ state
   var storage = (function () {
     try { return window.localStorage; } catch (e) { return null; }
   })();
   var state = C.loadState(storage);
-  var saveTimer = null;
+  var mdFilter = ''; // ephemeral filter on My verses (never persisted)
 
   function save() {
     var r = C.saveState(storage, state);
@@ -27,10 +31,25 @@
   function today() { return C.todayStr(); }
   function tomorrow() { return C.tomorrow(today()); }
 
+  /** Records a practice day (streak personalization); refreshes the chip. */
+  function recordPractice() {
+    if (C.recordPracticeDay(state.settings)) { save(); updateStreakChip(); }
+  }
+
   // ------------------------------------------------------------------- dom
-  var appRoot = document.getElementById('app');
+  var shell = document.getElementById('shell');
+  var sidebar = document.getElementById('sidebar');
+  var contentRoot = document.getElementById('content');
   var toastRoot = document.getElementById('toast-root');
   var modalRoot = document.getElementById('modal-root');
+  var palRoot = document.getElementById('palette-root');
+  var palInput = document.getElementById('pal-input');
+  var palResults = document.getElementById('pal-results');
+  var headingEl = document.getElementById('screen-heading');
+  var metaEl = document.getElementById('screen-meta');
+  var backBtn = document.getElementById('nav-back');
+  var actionsEl = document.getElementById('topbar-actions');
+  var menuBtn = document.getElementById('menu-btn');
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -48,16 +67,19 @@
   var ICON = {
     book: svg('<path d="M12 6.5C10.5 5 8.5 4.3 6 4.3c-1.1 0-2.1.15-3 .4v13.6c.9-.25 1.9-.4 3-.4 2.5 0 4.5.7 6 2.2 1.5-1.5 3.5-2.2 6-2.2 1.1 0 2.1.15 3 .4V4.7c-.9-.25-1.9-.4-3-.4-2.5 0-4.5.7-6 2.2z"/><path d="M12 6.5v13.6"/>'),
     plus: svg('<path d="M12 5v14M5 12h14"/>'),
+    plusSquare: svg('<rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><path d="M12 8.5v7M8.5 12h7"/>'),
     search: svg('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/>'),
     gear: svg('<circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.08a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55h.08a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.08a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1z"/>'),
     moon: svg('<path d="M21 12.8A8.8 8.8 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>'),
     sun: svg('<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.2 4.2l1.6 1.6M18.2 18.2l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.2 19.8l1.6-1.6M18.2 5.8l1.6-1.6"/>'),
+    monitor: svg('<rect x="3" y="4.5" width="18" height="12.5" rx="2"/><path d="M9 20.5h6M12 17v3.5"/>'),
     check: svg('<path d="m4.5 12.5 5 5 10-11"/>'),
+    checkCircle: svg('<circle cx="12" cy="12" r="8.8"/><path d="m8 12.2 2.6 2.6L16 9.4"/>'),
     back: svg('<path d="M15 5.5 8 12l7 6.5"/>'),
     next: svg('<path d="m9 5.5 7 6.5-7 6.5"/>'),
-    calendar: svg('<rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'),
+    calendar: svg('<rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="m9 14.8 2 2 4-4.2"/>'),
     list: svg('<path d="M8.5 6.5h12M8.5 12h12M8.5 17.5h12M3.5 6.5h.01M3.5 12h.01M3.5 17.5h.01"/>'),
-    heart: svg('<path d="M12 20.5S4 15.5 4 9.8A4.8 4.8 0 0 1 8.8 5c1.8 0 3.2 1 3.2 1S13.4 5 15.2 5A4.8 4.8 0 0 1 20 9.8c0 5.7-8 10.7-8 10.7z"/>'),
+    eye: svg('<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>'),
     spark: svg('<path d="M12 3.5 13.9 9l5.6 1.9-5.6 1.9L12 18.4l-1.9-5.6L4.5 10.9 10.1 9z"/><path d="M18.5 3.5v3M20 5h-3"/>'),
     trash: svg('<path d="M4.5 6.5h15M9.5 6.5V4.8c0-.7.6-1.3 1.3-1.3h2.4c.7 0 1.3.6 1.3 1.3v1.7M6.5 6.5l1 13.2c.05.7.63 1.3 1.34 1.3h6.32c.71 0 1.3-.6 1.34-1.3l1-13.2M10 10.5v7M14 10.5v7"/>'),
     skip: svg('<path d="M5.5 5.5 12 12l-6.5 6.5zM12.5 5.5 19 12l-6.5 6.5z"/>'),
@@ -66,6 +88,9 @@
     bell: svg('<path d="M18 8.6a6 6 0 1 0-12 0c0 6-2.5 7.4-2.5 7.4h17S18 14.6 18 8.6"/><path d="M13.7 19.5a2 2 0 0 1-3.4 0"/>'),
     x: svg('<path d="m6 6 12 12M18 6 6 18"/>'),
     flame: svg('<path d="M12 21c3.9 0 6.5-2.6 6.5-6 0-4.5-4.5-6-4-11-3 1.5-4.5 4-4.5 6.5 0 1.4.5 2.5.5 2.5S9 12 8 10.5C6.7 12 5.5 13.6 5.5 15c0 3.4 2.6 6 6.5 6z"/>'),
+    keyboard: svg('<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 9.5h.01M9.5 9.5h.01M13 9.5h.01M16.5 9.5h.01M6.5 12.5h.01M17.5 12.5h.01M9.5 15.5h5"/>'),
+    menu: svg('<path d="M4 7h16M4 12h16M4 17h16"/>'),
+    pointer: svg('<path d="m5.5 3.5 14 7-6.5 1.8-2.8 6.7z"/>'),
   };
 
   // ------------------------------------------------------------------ toast
@@ -81,15 +106,22 @@
   }
 
   // ------------------------------------------------------------------ modal
-  var modalOpen = null;
+  var modalOpen = false;
+  var modalConfirm = null; // resolve fn for confirm dialogs (null = static modal)
+  function openModal(html) {
+    modalRoot.innerHTML = html;
+    modalRoot.classList.add('open');
+    modalOpen = true;
+  }
   function closeModal() {
     modalRoot.classList.remove('open');
     modalRoot.innerHTML = '';
-    modalOpen = null;
+    modalOpen = false;
+    modalConfirm = null;
   }
   function confirmDialog(opts) {
     return new Promise(function (resolve) {
-      modalRoot.innerHTML =
+      openModal(
         '<div class="modal-backdrop" data-act="cancel"></div>' +
         '<div class="modal">' +
         '<h3>' + esc(opts.title) + '</h3>' +
@@ -97,20 +129,24 @@
         '<div class="btnrow">' +
         '<button class="btn btn-solid" data-act="cancel">' + esc(opts.cancel || 'Cancel') + '</button>' +
         '<button class="btn ' + (opts.danger ? 'btn-danger' : 'btn-primary') + '" data-act="ok">' + esc(opts.confirm || 'Confirm') + '</button>' +
-        '</div></div>';
-      modalRoot.classList.add('open');
-      modalOpen = true;
+        '</div></div>'
+      );
+      modalConfirm = resolve;
       var okBtn = $('[data-act="ok"]', modalRoot);
       if (okBtn) okBtn.focus();
-      function done(val) { closeModal(); resolve(val); }
       $$('[data-act]', modalRoot).forEach(function (b) {
-        on(b, 'click', function () { done(b.getAttribute('data-act') === 'ok'); });
-      });
-      on(document, 'keydown', function (e) {
-        if (!modalOpen) return;
-        if (e.key === 'Escape') { done(false); }
+        on(b, 'click', function () {
+          var val = b.getAttribute('data-act') === 'ok';
+          closeModal(); resolve(val);
+        });
       });
     });
+  }
+  function staticModal(html) {
+    openModal(html);
+    modalConfirm = null;
+    var x = $('[data-act="close"]', modalRoot);
+    if (x) x.focus();
   }
 
   // -------------------------------------------------------------- navigation
@@ -136,6 +172,17 @@
     try { history.back(); } catch (e) { navIndex--; render(); }
   }
 
+  /** Navigate with the practice-exit guard applied when leaving practice. */
+  function navGo(screen, params) {
+    closeSide();
+    if (isPracticeScreen() && practice && screen !== 'practice') {
+      exitPracticeGuarded(function () { go(screen, params); });
+    } else {
+      if (isPracticeScreen()) practice = null;
+      go(screen, params);
+    }
+  }
+
   window.addEventListener('popstate', function () {
     if (suppressPop) { suppressPop = false; return; }
     if (navIndex <= 0) {
@@ -157,6 +204,14 @@
     render();
   });
 
+  // side drawer (narrow windows)
+  function sideOpen() { return shell.classList.contains('side-open'); }
+  function closeSide() { shell.classList.remove('side-open'); }
+  on(menuBtn, 'click', function () { shell.classList.toggle('side-open'); });
+  on(shell, 'click', function (e) {
+    if (sideOpen() && e.target === shell) closeSide(); // scrim click
+  });
+
   // ----------------------------------------------------------------- theme
   var mqlDark = null;
   try {
@@ -170,8 +225,15 @@
     var dark = mode === 'dark' || (mode === 'system' && systemDark());
     document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', dark ? '#12141d' : '#f4efe4');
+    if (meta) meta.setAttribute('content', dark ? '#14141d' : '#f2f1ee');
     document.documentElement.setAttribute('data-textsize', state.settings.textSize || 'normal');
+    // sidebar theme-cycle button reflects the current mode
+    var ico = $('#theme-cycle-ico');
+    var lbl = $('#theme-cycle-label');
+    if (ico) ico.innerHTML = mode === 'dark' ? ICON.moon : (mode === 'light' ? ICON.sun : ICON.monitor);
+    if (lbl) lbl.textContent = mode === 'dark' ? 'Dark theme' : (mode === 'light' ? 'Light theme' : 'System theme');
+    var cyc = $('#theme-cycle');
+    if (cyc) cyc.title = 'Theme: ' + (mode === 'dark' ? 'Dark' : mode === 'light' ? 'Light' : 'System') + ' — click to cycle';
   }
 
   if (mqlDark) {
@@ -182,54 +244,143 @@
     } catch (e) { /* older browsers */ }
   }
 
+  function cycleTheme() {
+    var order = ['system', 'light', 'dark'];
+    var i = order.indexOf(state.settings.theme);
+    state.settings.theme = order[(i + 1) % order.length];
+    save(); applyTheme();
+    toast('Theme: ' + (state.settings.theme === 'system' ? 'System' : state.settings.theme === 'light' ? 'Light' : 'Dark'));
+    if (current() && current().screen === 'settings') render();
+  }
+
+  // ------------------------------------------------------------- streak ui
+  function updateStreakChip() {
+    var chip = $('#streak-chip');
+    var text = $('#streak-text');
+    if (!chip || !text) return;
+    var n = state.settings.streak || 0;
+    chip.classList.toggle('active', n > 0);
+    text.innerHTML = n > 0
+      ? '<span class="streak-n">' + n + '</span>-day streak'
+      : 'Start your streak';
+    chip.title = n > 0
+      ? 'Practiced ' + n + ' day' + (n === 1 ? '' : 's') + ' in a row — last: ' + state.settings.lastPracticeDay
+      : 'Finish any practice today to begin your streak';
+  }
+
   // ------------------------------------------------------------- render hub
   var SCREENS = {};
+  var chrome = {}; // per-screen topbar configuration, set by each screen fn
+  var replaceAfterRender = null; // screens may defer a goReplace to avoid re-entrant renders
+
+  function setChrome(c) { chrome = c || {}; }
+
+  function dateLine() {
+    var d = new Date();
+    var greet = d.getHours() < 12 ? 'Good morning' : (d.getHours() < 18 ? 'Good afternoon' : 'Good evening');
+    var ds;
+    try {
+      ds = d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+    } catch (e) { ds = today(); }
+    return greet + ' \u00B7 ' + ds;
+  }
+
+  function updateNav() {
+    var cur = current();
+    var map = {
+      today: ['today', 'locked', 'practice'],
+      verses: ['verses', 'detail'],
+      add: ['add'],
+      browse: ['browse'],
+      settings: ['settings', 'help'],
+    };
+    $$('.navitem').forEach(function (b) {
+      var target = b.getAttribute('data-go');
+      var screens = map[target] || [target];
+      var active = screens.indexOf(cur.screen) >= 0;
+      b.classList.toggle('active', active);
+      if (active) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
+    });
+    advanceAll();
+    var t = today();
+    var vs = verseList();
+    var due = vs.filter(function (v) { return C.dueToday(v, t); }).length;
+    var dueBadge = $('#nav-due');
+    if (dueBadge) {
+      dueBadge.hidden = due === 0;
+      dueBadge.textContent = String(due);
+      dueBadge.classList.toggle('hot', due > 0);
+    }
+    var countBadge = $('#nav-count');
+    if (countBadge) {
+      countBadge.hidden = vs.length === 0;
+      countBadge.textContent = String(vs.length);
+    }
+    updateStreakChip();
+  }
+
+  function applyChrome() {
+    backBtn.hidden = navIndex === 0;
+    headingEl.textContent = chrome.title || 'Verse Memorizer';
+    metaEl.textContent = chrome.meta || '';
+    metaEl.hidden = !chrome.meta;
+    actionsEl.innerHTML = chrome.actions || '';
+  }
+
   function render() {
     var cur = current();
-    var fn = SCREENS[cur.screen] || SCREENS.home;
+    var fn = SCREENS[cur.screen] || SCREENS.today;
     applyTheme();
-    appRoot.innerHTML = fn(cur.params || {});
-    var root = appRoot;
-    bindCommon(root);
-    if (cur.screen === 'add') bindAdd();
-    if (cur.screen === 'browse') bindBrowse();
-    if (cur.screen === 'settings') bindSettings();
-    if (cur.screen === 'practice') bindPractice();
-    if (cur.screen === 'detail') bindDetail(root, cur.params);
-    if (cur.screen === 'locked') bindLocked(root, cur.params);
-    if (cur.screen === 'today') bindToday(root);
-    var heading = $('#screen-heading', root);
-    if (heading) { try { heading.focus({ preventScroll: true }); } catch (e) { heading.focus(); } }
+    chrome = {};
+    var html = fn(cur.params || {});
+    contentRoot.innerHTML = html;
+    applyChrome();
+    updateNav();
+    bindScreen(cur.screen, contentRoot, cur.params || {});
+    if (replaceAfterRender) {
+      var r = replaceAfterRender;
+      replaceAfterRender = null;
+      goReplace(r.screen, r.params || {});
+      return;
+    }
+    if (headingEl) { try { headingEl.focus({ preventScroll: true }); } catch (e) { try { headingEl.focus(); } catch (e2) {} } }
+    try { contentRoot.scrollTop = 0; } catch (e) {}
     if (cur.screen === 'practice') {
       // typing-first UX: drop the caret into the first empty blank on the next tick
       setTimeout(function () {
         if (current().screen !== 'practice') return;
-        var empties = $$('input.blank:not([disabled])', appRoot).filter(function (i) { return !i.value; });
+        var empties = $$('input.blank:not([disabled])', contentRoot).filter(function (i) { return !i.value; });
         if (empties.length) { try { empties[0].focus(); } catch (e) {} }
       }, 0);
     }
-    try { window.scrollTo(0, 0); } catch (e) {}
   }
 
-  function topBar(title, opts) {
-    opts = opts || {};
-    var showBack = navIndex > 0 || opts.forceBack;
-    return '<div class="topbar">' +
-      (showBack
-        ? '<button class="iconbtn" id="nav-back" aria-label="Go back">' + ICON.back + '</button>'
-        : '<span class="brand"><span class="mark">' + ICON.book + '</span>Verse Memorizer</span>') +
-      '<span class="spacer"></span>' +
-      (opts.noSettings ? '' : '<button class="iconbtn" id="nav-settings" aria-label="Settings and help">' + ICON.gear + '</button>') +
-      '</div>';
+  function bindScreen(screen, root, params) {
+    if (screen === 'welcome') bindWelcome(root);
+    if (screen === 'today') bindToday(root);
+    if (screen === 'verses') bindVerses(root, params);
+    if (screen === 'detail') bindDetail(root, params);
+    if (screen === 'locked') bindLocked(root, params);
+    if (screen === 'practice') bindPractice();
+    if (screen === 'add') bindAdd(root, params);
+    if (screen === 'browse') bindBrowse(root);
+    if (screen === 'settings') bindSettings(root);
   }
 
-  function bindTopBar(root) {
-    on($('#nav-back', root), 'click', function () {
-      if (isPracticeScreen() && practice) exitPracticeGuarded(function () { back(); });
-      else back();
-    });
-    on($('#nav-settings', root), 'click', function () { go('settings', {}); });
-  }
+  on(backBtn, 'click', function () {
+    if (isPracticeScreen() && practice) exitPracticeGuarded(function () { back(); });
+    else back();
+  });
+  on($('#cmd-btn'), 'click', function () { openPalette(); });
+  on($('#theme-cycle'), 'click', function () { cycleTheme(); });
+
+  // delegated navigation: every [data-go] in the document
+  document.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest ? e.target.closest('[data-go]') : null;
+    if (!b) return;
+    navGo(b.getAttribute('data-go'), {});
+  });
 
   // --------------------------------------------------------------- helpers
   function trBadge(v) {
@@ -247,20 +398,15 @@
   function ventryHTML(v, opts) {
     opts = opts || {};
     var locked = C.lockedToday(v, today());
-    return '<button class="ventry' + (locked ? ' locked' : '') + '" data-vid="' + esc(v.id) + '">' +
+    return '<button class="ventry' + (locked ? ' locked' : '') + (opts.sel ? ' sel' : '') + '" data-vid="' + esc(v.id) + '"' + (opts.sel ? ' aria-current="true"' : '') + '>' +
       '<span class="vrow1"><span class="vref">' + esc(C.refLabel(v.translation, v.abbrev, v.chapter, v.verse)) + '</span>' +
       trBadge(v) +
       (v.completed ? '<span class="badge badge-done">done</span>' : '') +
       (v.skippedDate === today() ? '<span class="badge badge-warn">skipped today</span>' : '') +
       '</span>' +
-      '<span class="vstatus" style="display:block">' + esc(C.statusLabel(v, today())) + '</span>' +
-      '<span class="vmeta" style="display:block">' + progressBar(C.verseProgressPct(v)) + '</span>' +
+      '<span class="vstatus">' + esc(C.statusLabel(v, today())) + '</span>' +
+      '<span class="vmeta">' + progressBar(C.verseProgressPct(v)) + '</span>' +
       '</button>';
-  }
-  function bindVentry(root, handler) {
-    $$('.ventry', root).forEach(function (b) {
-      on(b, 'click', function () { handler(b.getAttribute('data-vid')); });
-    });
   }
 
   function advanceAll() {
@@ -270,37 +416,134 @@
     return changed;
   }
 
+  function emptyState(icon, title, sub, actions) {
+    return '<div class="card empty"><div class="eicon">' + icon + '</div><h3>' + title + '</h3><p>' + sub + '</p>' + (actions || '') + '</div>';
+  }
+
+  function practiceActionFor(v, t) {
+    if (v.skippedDate === t) return { id: 'd-practice', cls: 'btn-primary', icon: ICON.spark, label: 'Practice anyway' };
+    if (C.lockedToday(v, t)) return { id: 'd-practice', cls: 'btn-solid', icon: ICON.check, label: 'Done today' };
+    if (v.stage === 1) return { id: 'd-practice', cls: 'btn-primary', icon: ICON.spark, label: 'Start Day 1' };
+    if (v.completed) {
+      return v.lastReviewDate === t
+        ? { id: 'd-practice', cls: 'btn-solid', icon: ICON.check, label: 'Daily review — done today' }
+        : { id: 'd-practice', cls: 'btn-primary', icon: ICON.spark, label: 'Daily review' };
+    }
+    return { id: 'd-practice', cls: 'btn-primary', icon: ICON.spark, label: 'Practice now' };
+  }
+
+  /** Shared verse-detail pane (master-detail + standalone detail screen). */
+  function detailPaneHTML(v) {
+    var t = today();
+    var text = C.verseText(v.translation, v.abbrev, v.chapter, v.verse);
+    var act = practiceActionFor(v, t);
+    var skipBtn = v.skippedDate === t
+      ? '<button class="btn btn-outline" id="d-unskip">' + ICON.undo + 'Undo skip</button>'
+      : '<button class="btn btn-outline" id="d-skip">' + ICON.skip + 'Skip today</button>';
+    return '<div class="card scripture-card">' +
+      '<div style="display:flex;gap:7px;flex-wrap:wrap;margin-bottom:13px">' + trBadge(v) + stageBadge(v) + '</div>' +
+      '<div class="scripture"><span class="ref-tag">' + esc(C.refLabel(v.translation, v.abbrev, v.chapter, v.verse)) + '</span>' + esc(text) + '</div>' +
+      '<div style="margin-top:18px">' + progressBar(C.verseProgressPct(v)) + '</div>' +
+      '<p class="form-note" style="margin-top:12px">' + esc(C.statusLabel(v, t)) + '</p>' +
+      '</div>' +
+      '<div class="card">' +
+      '<button class="btn ' + act.cls + ' btn-block" id="' + act.id + '">' + act.icon + ' ' + act.label + '</button>' +
+      '<div class="btnrow" style="margin-top:10px">' + skipBtn +
+      '<button class="btn btn-danger" id="d-delete">' + ICON.trash + 'Delete</button></div>' +
+      '</div>';
+  }
+
+  function bindDetailButtons(root, vid) {
+    on($('#d-practice', root), 'click', function () {
+      var v = state.verses[vid];
+      if (!v) return;
+      var t = today();
+      if (v.skippedDate === t) { startPractice(vid, v.stage === 1 ? 'day1' : (v.completed ? 'review' : 'stage')); return; }
+      if (C.lockedToday(v, t)) { go('locked', { vid: vid }); return; }
+      if (v.stage === 1) { startPractice(vid, 'day1'); return; }
+      if (v.completed) { startPractice(vid, 'review'); return; }
+      startPractice(vid, 'stage');
+    });
+    on($('#d-skip', root), 'click', function () {
+      var v = state.verses[vid];
+      if (!v) return;
+      v.skippedDate = today();
+      save();
+      toast('Skipped today \u2014 back tomorrow. Nothing is lost.');
+      render();
+    });
+    on($('#d-unskip', root), 'click', function () {
+      var v = state.verses[vid];
+      if (!v) return;
+      v.skippedDate = null;
+      save();
+      toast('Skip undone \u2014 this verse is due again.');
+      render();
+    });
+    on($('#d-delete', root), 'click', function () {
+      var v = state.verses[vid];
+      if (!v) return;
+      confirmDialog({
+        title: 'Delete this verse?',
+        body: C.refLabel(v.translation, v.abbrev, v.chapter, v.verse) + ' and all of its progress will be removed from your list.',
+        confirm: 'Delete', cancel: 'Keep it', danger: true,
+      }).then(function (yes) {
+        if (!yes) return;
+        delete state.verses[vid];
+        save();
+        toast('Verse deleted.');
+        go('verses', {});
+      });
+    });
+  }
+
   // ==================================================================
   // SCREEN: welcome (first run)
   // ==================================================================
   SCREENS.welcome = function () {
+    setChrome({ title: 'Welcome', meta: 'A gentle path to hidden scripture' });
     var hero = C.verseText('bsb', 'john', 3, 16) || C.verseText('web', 'john', 3, 16);
-    return '<div class="screen">' +
-      '<div class="hero">' +
-      '<div class="hero-emblem">' + ICON.book + '</div>' +
+    return '<div class="screen"><div class="welcome">' +
+      '<div class="welcome-hero">' +
+      '<div class="emblem">' + ICON.book + '</div>' +
       '<div class="kicker">Verse Memorizer</div>' +
       '<h1>Hide the Word.<br>Keep it forever.</h1>' +
-      '<div class="verse-wrap"><span class="qmark" aria-hidden="true">\u201C</span><div class="verse">' + esc(hero) + '</div></div>' +
-      '<div class="cite">\u2014 John 3:16 (BSB)</div>' +
-      '<div class="hero-orn" aria-hidden="true">\u2726 \u2022 \u2726</div>' +
+      '<div class="verse-wrap"><span class="qmark" aria-hidden="true">\u201C</span><div class="verse">' + esc(hero) + '</div>' +
+      '<div class="cite">\u2014 John 3:16 (BSB)</div></div>' +
       '</div>' +
-      '<div class="card">' +
-      '<p class="screen-sub" style="margin-bottom:12px">Memorize Bible verses with <strong>gentle daily spaced repetition</strong>:</p>' +
+      '<div class="card welcome-how">' +
+      '<div class="section-label" style="margin-top:2px">The gentle method</div>' +
       '<div class="help-step"><span class="n">1</span><div><div class="ht">Day 1 — read the verse</div><div class="hd">No blanks. Just study it carefully.</div></div></div>' +
-      '<div class="help-step"><span class="n">2</span><div><div class="ht">Days 2\u201311 — fill in the blanks</div><div class="hd">Each day hides 10% more of the verse, in 5 short rounds. One stage per day \u2014 your memory needs sleep.</div></div></div>' +
+      '<div class="help-step"><span class="n">2</span><div><div class="ht">Days 2\u201311 — fill in the blanks</div><div class="hd">Each day hides 10% more of the verse, in 5 short rounds. One stage per day — sleep is part of memorization.</div></div></div>' +
       '<div class="help-step"><span class="n">3</span><div><div class="ht">Day 12+ — daily review</div><div class="hd">Once memorized, type the whole verse once a day to keep it sharp.</div></div></div>' +
-      '<div class="btnrow" style="margin-top:18px">' +
+      '<div class="btnrow">' +
       '<button class="btn btn-primary" id="w-start">' + ICON.spark + 'Start memorizing</button>' +
       '<button class="btn btn-outline" id="w-help">How it works</button>' +
       '</div>' +
-      '<p class="about">Offline \u00B7 no account \u00B7 BSB &amp; WEB (public domain)</p>' +
-      '</div></div>';
+      '<p class="about" style="margin-top:14px">Offline \u00B7 no account \u00B7 BSB &amp; WEB (public domain)<br>Press <kbd>?</kbd> anytime for keyboard shortcuts.</p>' +
+      '</div></div></div>';
   };
 
+  function bindWelcome(root) {
+    on($('#w-start', root), 'click', function () { state.settings.firstRun = false; save(); go('today', {}); });
+    on($('#w-help', root), 'click', function () { go('help', {}); });
+  }
+
   // ==================================================================
-  // SCREEN: home
+  // SCREEN: today (dashboard + due queue)
   // ==================================================================
-  SCREENS.home = function () {
+  var TIPS = [
+    'Sleep helps memory stick \u2014 the gap between rounds is part of the method.',
+    'Type what you remember. Punctuation around a hidden word stays visible.',
+    'Checking is forgiving about smart quotes, dashes and capitalisation.',
+    'One stage per day. Finishing early just means \u201Cdone for today\u201D.',
+    'Extra practice never counts toward your stage \u2014 it\u2019s a bonus rep.',
+    'Short and frequent beats long and rare: five small rounds a day.',
+    'Skipping a day loses nothing \u2014 the same stage resumes tomorrow.',
+    'Start with verses that already weigh on your heart. Memory follows attention.',
+  ];
+
+  SCREENS.today = function () {
     advanceAll();
     var t = today();
     var vs = verseList();
@@ -308,147 +551,244 @@
     var memorized = vs.filter(function (v) { return v.completed; }).length;
     var skippedToday = vs.filter(function (v) { return v.skippedDate === t; }).length;
 
-    var todaySub, todayHot = false, todayCount = '';
-    if (!vs.length) { todaySub = 'No verses yet \u2014 add your first'; }
-    else if (due.length) {
-      todayHot = true;
-      todaySub = due.length + ' verse' + (due.length === 1 ? '' : 's') + ' ready \u00B7 ' + memorized + ' memorized';
-      todayCount = String(due.length);
-    } else if (skippedToday) { todaySub = 'Day skipped \u2014 tap to undo'; }
-    else { todaySub = 'All done for today!'; }
+    setChrome({
+      title: 'Today',
+      meta: dateLine() + (due.length ? ' \u00B7 ' + due.length + ' due' : (skippedToday ? ' \u00B7 day skipped' : (vs.length ? ' \u00B7 all done' : ''))),
+    });
 
-    var mySub = vs.length
-      ? vs.length + ' verse' + (vs.length === 1 ? '' : 's') + ' \u00B7 ' + memorized + ' memorized'
-      : 'Nothing saved yet \u2014 add your first verse';
-
-    return '<div class="screen">' + topBar('') +
-      '<h1 class="screen-title" id="screen-heading" tabindex="-1">Welcome back</h1>' +
-      '<p class="screen-sub">A little every day \u2014 that\u2019s how scripture stays with you.</p>' +
-      '<div class="tiles">' +
-      tile('today', ICON.flame, 'Today\u2019s practice', todaySub, todayHot, todayCount, true) +
-      tile('verses', ICON.list, 'My verses', mySub, false, vs.length ? String(vs.length) : '') +
-      tile('add', ICON.plus, 'Add a verse', 'From the full Bible \u2014 BSB or WEB', false, '') +
-      tile('browse', ICON.search, 'Browse the Bible', 'Read any chapter, add a tap', false, '') +
-      tile('settings', ICON.gear, 'Settings &amp; help', 'Theme, reminders, how it works', false, '') +
-      '</div>' +
-      '<p class="about">Verse Memorizer \u00B7 BSB &amp; WEB (public domain)</p>' +
-      '</div>';
-  };
-
-  function tile(screen, icon, title, sub, hot, count, featured) {
-    return '<button class="tile' + (hot ? ' hot' : '') + (featured ? ' feature' : '') + '" data-go="' + screen + '">' +
-      '<span class="ticon">' + icon + '</span>' +
-      '<span><span class="ttitle">' + title + '</span><br><span class="tsub">' + sub + '</span></span>' +
-      (count ? '<span class="tcount">' + count + '</span>' : '') +
-      '</button>';
-  }
-
-  // ==================================================================
-  // SCREEN: today's practice
-  // ==================================================================
-  SCREENS.today = function () {
-    advanceAll();
-    var t = today();
-    var vs = verseList();
-    var due = vs.filter(function (v) { return C.dueToday(v, t); });
-    var skipped = vs.filter(function (v) { return v.skippedDate === t; });
-
-    var body;
+    var main;
     if (!vs.length) {
-      body = emptyState(ICON.book, 'No verses yet', 'Add a verse from the full Bible (BSB or WEB) and Day 1 starts today.',
+      main = emptyState(ICON.book, 'No verses yet',
+        'Add a verse from the full Bible (BSB or WEB) and Day 1 starts today.',
         '<button class="btn btn-primary" data-go="add">' + ICON.plus + 'Add your first verse</button>');
     } else if (due.length) {
-      body = '<p class="screen-sub">' + due.length + ' verse' + (due.length === 1 ? '' : 's') + ' due today. One stage per day \u2014 finishing early means done for today.</p>' +
+      main = '<div class="section-label" style="margin-top:2px">Due today \u2014 ' + due.length + ' verse' + (due.length === 1 ? '' : 's') + '</div>' +
+        '<p class="lede">One stage per day \u2014 finishing early means done for today.</p>' +
         due.map(function (v) { return ventryHTML(v); }).join('') +
-        '<div class="btnrow" style="margin-top:14px"><button class="btn btn-outline btn-block" id="skip-all">' + ICON.skip + 'Skip today (all)</button></div>';
-    } else if (skipped.length) {
-      body = '<div class="celebrate"><div class="big">\uD83D\uDD16</div><h2>Day skipped \u2014 nothing is lost</h2>' +
-        '<p>Resume tomorrow at the same stage. ' + skipped.length + ' verse' + (skipped.length === 1 ? '' : 's') + ' marked as skipped today.</p>' +
+        '<div class="btnrow" style="margin-top:12px"><button class="btn btn-outline" id="skip-all">' + ICON.skip + 'Skip today (all)</button></div>';
+    } else if (skippedToday) {
+      main = '<div class="card celebrate"><div class="big brass">' + ICON.calendar + '</div>' +
+        '<h2>Day skipped \u2014 nothing is lost</h2>' +
+        '<p>Resume tomorrow at the same stage. ' + skippedToday + ' verse' + (skippedToday === 1 ? '' : 's') + ' marked as skipped today.</p>' +
         '<button class="btn btn-primary" id="undo-skips">' + ICON.undo + 'Undo skip</button></div>';
     } else {
-      body = '<div class="celebrate"><div class="big">\uD83C\uDF89</div><h2>All done for today!</h2>' +
-        '<p>Every verse has been practiced. Sleep helps memory stick \u2014 come back tomorrow.</p>' +
-        '<button class="btn btn-solid" data-go="home">Back home</button></div>';
+      main = '<div class="card celebrate"><div class="big">' + ICON.checkCircle + '</div>' +
+        '<h2>All done for today!</h2>' +
+        '<p>Every verse has been practiced. Sleep helps memory stick — come back tomorrow.</p>' +
+        '<button class="btn btn-solid" data-go="verses">Open My verses</button></div>';
     }
 
-    return '<div class="screen">' + topBar('') +
-      '<h1 class="screen-title" id="screen-heading" tabindex="-1">Today\u2019s practice</h1>' + body + '</div>';
+    var streak = state.settings.streak || 0;
+    var milestone = streak === 0 ? null : (streak < 7 ? 7 : streak < 30 ? 30 : streak < 100 ? 100 : 365);
+    var side =
+      '<div class="card stat-card">' +
+      '<div class="stat-head">' + ICON.flame + '<span class="stat-label">Practice streak</span></div>' +
+      (streak > 0
+        ? '<div class="stat-num">' + streak + '<small>day' + (streak === 1 ? '' : 's') + '</small></div>' +
+          '<div class="stat-sub">' + (milestone ? (milestone - streak) + ' more day' + (milestone - streak === 1 ? '' : 's') + ' to your ' + milestone + '-day milestone.' : 'Extraordinary rhythm \u2014 keep going.') + '</div>'
+        : '<div class="stat-num">0<small>days</small></div>' +
+          '<div class="stat-sub">Finish any practice today to begin a streak. Consistency beats intensity.</div>') +
+      '</div>' +
+      '<div class="card stat-card">' +
+      '<div class="stat-head">' + ICON.list + '<span class="stat-label">Your library</span></div>' +
+      '<div class="stat-grid">' +
+      '<div class="stat-cell"><div class="sc-n">' + vs.length + '</div><div class="sc-l">verses</div></div>' +
+      '<div class="stat-cell"><div class="sc-n">' + memorized + '</div><div class="sc-l">memorized</div></div>' +
+      '</div>' +
+      '<div class="btnrow" style="margin-top:12px">' +
+      '<button class="btn btn-sm btn-outline" data-go="verses">My verses</button>' +
+      '<button class="btn btn-sm btn-solid" data-go="add">' + ICON.plus + 'Add</button>' +
+      '</div></div>' +
+      '<div class="card tip-card">' +
+      '<div class="tip-k">Gentle reminder</div>' +
+      '<div class="tip-t">' + esc(TIPS[dayOfYear() % TIPS.length]) + '</div>' +
+      '</div>';
+
+    return '<div class="screen"><div class="dash">' +
+      '<div class="dash-main">' + main + '</div>' +
+      '<aside class="dash-side">' + side + '</aside>' +
+      '</div></div>';
   };
 
-  function emptyState(icon, title, sub, actions) {
-    return '<div class="card empty"><div class="eicon">' + icon + '</div><h3>' + title + '</h3><p>' + sub + '</p>' + (actions || '') + '</div>';
+  function dayOfYear() {
+    var d = new Date();
+    var start = new Date(d.getFullYear(), 0, 0);
+    return Math.floor((d - start) / 86400000);
+  }
+
+  function bindToday(root) {
+    on($('#skip-all', root), 'click', function () {
+      var t = today();
+      var n = 0;
+      verseList().forEach(function (v) {
+        if (C.dueToday(v, t)) { v.skippedDate = t; n++; }
+      });
+      save();
+      toast(n + ' verse' + (n === 1 ? '' : 's') + ' skipped \u2014 back tomorrow, nothing lost.');
+      render();
+    });
+    on($('#undo-skips', root), 'click', function () {
+      var t = today();
+      verseList().forEach(function (v) { if (v.skippedDate === t) v.skippedDate = null; });
+      save();
+      toast('Skips undone \u2014 everything is due again.');
+      render();
+    });
+    $$('.ventry', root).forEach(function (b) {
+      on(b, 'click', function () {
+        var vid = b.getAttribute('data-vid');
+        var v = state.verses[vid];
+        if (!v) return;
+        var t = today();
+        if (C.lockedToday(v, t)) { go('locked', { vid: vid }); return; }
+        if (v.skippedDate === t) { go('verses', { vid: vid }); return; }
+        if (v.stage === 1) { startPractice(vid, 'day1'); return; }
+        if (v.completed) { startPractice(vid, 'review'); return; }
+        startPractice(vid, 'stage');
+      });
+    });
   }
 
   // ==================================================================
-  // SCREEN: my verses
+  // SCREEN: my verses (master-detail)
   // ==================================================================
-  SCREENS.verses = function () {
+  SCREENS.verses = function (params) {
     advanceAll();
     var vs = verseList().sort(function (a, b) { return b.addedAt - a.addedAt; });
-    var body;
+    var memorized = vs.filter(function (v) { return v.completed; }).length;
+    setChrome({
+      title: 'My verses',
+      meta: vs.length ? vs.length + ' verse' + (vs.length === 1 ? '' : 's') + ' \u00B7 ' + memorized + ' memorized' : 'Nothing saved yet',
+      actions: '<button class="btn btn-sm btn-solid" data-go="add">' + ICON.plus + 'Add verse</button>',
+    });
+
+    var listBody;
     if (!vs.length) {
-      body = emptyState(ICON.list, 'No verses saved', 'Build your memorization list from the full Bible \u2014 BSB or WEB, any verse you like.',
-        '<button class="btn btn-primary" data-go="add">' + ICON.plus + 'Add a verse</button>');
+      listBody = emptyState(ICON.list, 'No verses saved',
+        'Build your memorization list from the full Bible — BSB or WEB, any verse you like.',
+        '<button class="btn btn-primary btn-sm" data-go="add">' + ICON.plus + 'Add a verse</button>');
     } else {
-      body = '<p class="screen-sub">' + vs.length + ' verse' + (vs.length === 1 ? '' : 's') + ' in your list. Tap one for details, skip, or practice.</p>' +
-        vs.map(function (v) { return ventryHTML(v); }).join('');
+      listBody = '<div class="md-entries" id="md-entries">' + mdEntriesHTML(vs) + '</div>';
     }
-    return '<div class="screen">' + topBar('') +
-      '<h1 class="screen-title" id="screen-heading" tabindex="-1">My verses</h1>' + body + '</div>';
+
+    var sel = params.vid ? state.verses[params.vid] : null;
+    if (params.vid && !sel) sel = null; // stale selection → graceful hint
+    var paneHTML;
+    if (!vs.length) {
+      paneHTML = '<div class="md-hint">' + ICON.pointer +
+        '<h3>Your list is empty</h3><p>Add a verse to see its full text, progress and actions here.</p></div>';
+    } else if (sel) {
+      paneHTML = '<div id="md-pane-inner">' + detailPaneHTML(sel) + '</div>';
+    } else {
+      paneHTML = '<div class="md-hint">' + ICON.pointer +
+        '<h3>Select a verse</h3><p>Pick a verse from the list to read its full text, see progress, practice, skip or delete it.</p></div>';
+    }
+
+    return '<div class="screen"><div class="md">' +
+      '<div class="md-list">' +
+      '<div class="md-listhead">' +
+      '<input class="input" id="verse-filter" type="search" placeholder="Filter by reference or status\u2026" aria-label="Filter verses" value="' + esc(mdFilter) + '" autocomplete="off">' +
+      '<span id="filter-count"></span>' +
+      '</div>' + listBody +
+      '</div>' +
+      '<div class="md-pane" id="md-pane">' + paneHTML + '</div>' +
+      '</div></div>';
   };
 
+  function mdEntriesHTML(vs) {
+    var q = mdFilter.trim().toLowerCase();
+    var shown = vs.filter(function (v) {
+      if (!q) return true;
+      var ref = C.refLabel(v.translation, v.abbrev, v.chapter, v.verse).toLowerCase();
+      var status = C.statusLabel(v, today()).toLowerCase();
+      return ref.indexOf(q) >= 0 || status.indexOf(q) >= 0 || v.translation.indexOf(q) >= 0;
+    });
+    if (!shown.length) {
+      return '<div class="md-hint"><h3>No matches</h3><p>No saved verse matches \u201C' + esc(mdFilter) + '\u201D.</p></div>';
+    }
+    return shown.map(function (v) {
+      return ventryHTML(v, { sel: current().params && current().params.vid === v.id });
+    }).join('');
+  }
+
+  function refreshMdEntries() {
+    var box = $('#md-entries', contentRoot);
+    if (!box) return;
+    var vs = verseList().sort(function (a, b) { return b.addedAt - a.addedAt; });
+    box.innerHTML = mdEntriesHTML(vs);
+    var q = mdFilter.trim();
+    var shown = q ? vs.filter(function (v) {
+      var ref = C.refLabel(v.translation, v.abbrev, v.chapter, v.verse).toLowerCase();
+      var status = C.statusLabel(v, today()).toLowerCase();
+      return ref.indexOf(q.toLowerCase()) >= 0 || status.indexOf(q.toLowerCase()) >= 0 || v.translation.indexOf(q) >= 0;
+    }).length : vs.length;
+    var cnt = $('#filter-count', contentRoot);
+    if (cnt) cnt.textContent = q ? shown + ' of ' + vs.length : String(vs.length);
+    bindMdRows();
+  }
+
+  function bindMdRows() {
+    $$('.ventry', contentRoot).forEach(function (b) {
+      if (b.__mdBound) return;
+      b.__mdBound = true;
+      on(b, 'click', function () {
+        var vid = b.getAttribute('data-vid');
+        if (current().params && current().params.vid === vid) return;
+        go('verses', { vid: vid });
+      });
+    });
+  }
+
+  function bindVerses(root, params) {
+    var fi = $('#verse-filter', root);
+    on(fi, 'input', function () { mdFilter = fi.value; refreshMdEntries(); });
+    bindMdRows();
+    var cnt = $('#filter-count', root);
+    if (cnt) {
+      var vs = verseList();
+      cnt.textContent = mdFilter.trim()
+        ? $$('.ventry', root).length + ' of ' + vs.length
+        : String(vs.length);
+    }
+    var inner = $('#md-pane-inner', root);
+    if (inner && params.vid && state.verses[params.vid]) bindDetailButtons(inner, params.vid);
+  }
+
   // ==================================================================
-  // SCREEN: verse detail
+  // SCREEN: verse detail (standalone fallback)
   // ==================================================================
   SCREENS.detail = function (params) {
     var v = state.verses[params.vid];
-    if (!v) { goReplace('verses', {}); return ''; }
+    if (!v) {
+      setChrome({ title: 'Verse', meta: 'Not found' });
+      replaceAfterRender = { screen: 'verses', params: {} };
+      return '<div class="screen narrow"></div>';
+    }
     advanceAll();
     v = state.verses[params.vid];
-    var t = today();
-    var text = C.verseText(v.translation, v.abbrev, v.chapter, v.verse);
-    var locked = C.lockedToday(v, t);
-    var doneToday = locked || (v.completed && v.lastReviewDate === t) || v.skippedDate === t;
-
-    var action;
-    if (v.skippedDate === t) {
-      action = '<button class="btn btn-primary btn-block" id="d-practice">' + ICON.spark + 'Practice anyway</button>';
-    } else if (v.stage === 1) {
-      action = '<button class="btn btn-primary btn-block" id="d-practice">' + ICON.spark + 'Start Day 1</button>';
-    } else if (v.completed) {
-      action = v.lastReviewDate === t
-        ? '<button class="btn btn-solid btn-block" id="d-practice">' + ICON.check + 'Daily review \u2014 done today</button>'
-        : '<button class="btn btn-primary btn-block" id="d-practice">' + ICON.spark + 'Daily review</button>';
-    } else if (locked) {
-      action = '<button class="btn btn-solid btn-block" id="d-practice">' + ICON.check + 'Done today</button>';
-    } else {
-      action = '<button class="btn btn-primary btn-block" id="d-practice">' + ICON.spark + 'Practice now</button>';
+    if (!v) {
+      setChrome({ title: 'Verse', meta: 'Not found' });
+      replaceAfterRender = { screen: 'verses', params: {} };
+      return '<div class="screen narrow"></div>';
     }
-
-    var skipBtn = v.skippedDate === t
-      ? '<button class="btn btn-outline" id="d-unskip">' + ICON.undo + 'Undo skip</button>'
-      : '<button class="btn btn-outline" id="d-skip">' + ICON.skip + 'Skip today</button>';
-
-    return '<div class="screen">' + topBar('') +
-      '<div class="card scripture-card">' +
-      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">' + trBadge(v) + stageBadge(v) + '</div>' +
-      '<div class="scripture"><span class="ref-tag">' + esc(C.refLabel(v.translation, v.abbrev, v.chapter, v.verse)) + '</span>' + esc(text) + '</div>' +
-      '<div style="margin-top:18px">' + progressBar(C.verseProgressPct(v)) + '</div>' +
-      '<p class="form-note" style="margin-top:12px">' + esc(C.statusLabel(v, t)) + '</p>' +
-      '</div>' +
-      '<div class="card">' +
-      action +
-      '<div class="btnrow" style="margin-top:10px">' + skipBtn +
-      '<button class="btn btn-danger" id="d-delete">' + ICON.trash + 'Delete</button></div>' +
-      '</div></div>';
+    setChrome({ title: C.refLabel(v.translation, v.abbrev, v.chapter, v.verse), meta: C.statusLabel(v, today()) });
+    return '<div class="screen narrow">' + detailPaneHTML(v) + '</div>';
   };
+
+  function bindDetail(root, params) {
+    if (params.vid && state.verses[params.vid]) bindDetailButtons(root, params.vid);
+  }
 
   // ==================================================================
   // SCREEN: locked (informational)
   // ==================================================================
   SCREENS.locked = function (params) {
     var v = state.verses[params.vid];
-    if (!v) { goReplace('home', {}); return ''; }
+    if (!v) {
+      setChrome({ title: 'Verse', meta: '' });
+      replaceAfterRender = { screen: 'today', params: {} };
+      return '<div class="screen narrow"></div>';
+    }
     var t = today();
     var text = C.verseText(v.translation, v.abbrev, v.chapter, v.verse);
     var reason;
@@ -459,21 +799,24 @@
     } else {
       reason = 'Stage ' + v.stage + ' unlocks tomorrow. Today\u2019s stage is finished \u2014 rest wins this round.';
     }
-    return '<div class="screen">' + topBar('') +
-      '<h1 class="screen-title" id="screen-heading" tabindex="-1">' + esc(C.refLabel(v.translation, v.abbrev, v.chapter, v.verse)) + '</h1>' +
-      '<p class="screen-sub">' + esc(C.statusLabel(v, t)) + '</p>' +
+    setChrome({ title: C.refLabel(v.translation, v.abbrev, v.chapter, v.verse), meta: C.statusLabel(v, t) });
+    return '<div class="screen narrow">' +
       '<div class="card locked-card">' +
-      '<div class="reason">' + ICON.info + ' ' + esc(reason) + '</div>' +
-      '<div class="scripture">' + esc(text) + '</div>' +
+      '<div class="reason">' + ICON.info + '<span>' + esc(reason) + '</span></div>' +
+      '<div class="scripture"><span class="ref-tag">' + esc(C.refLabel(v.translation, v.abbrev, v.chapter, v.verse)) + '</span>' + esc(text) + '</div>' +
       '<div class="btnrow" style="margin-top:18px">' +
       '<button class="btn btn-outline btn-block" id="l-extra">' + ICON.spark + 'Extra practice (optional)</button>' +
       '</div>' +
-      '<p class="form-note">Extra practice never counts toward today\u2019s stage \u2014 it\u2019s just a bonus rep.</p>' +
+      '<p class="form-note">Extra practice never counts toward today\u2019s stage — it\u2019s just a bonus rep.</p>' +
       '</div></div>';
   };
 
+  function bindLocked(root, params) {
+    on($('#l-extra', root), 'click', function () { startPractice(params.vid, 'extra'); });
+  }
+
   // ==================================================================
-  // SCREEN: practice
+  // SCREEN: practice (focus mode)
   // ==================================================================
   var practice = null; // active session
 
@@ -551,27 +894,43 @@
     go('practice', { vid: vid, mode: mode });
   }
 
+  function practiceMetaLabel(p, v) {
+    if (p.mode === 'day1') return 'Day 1 — read and confirm';
+    if (p.mode === 'review') return 'Daily review — type the whole verse from memory';
+    if (p.mode === 'extra') return 'Extra practice — doesn\u2019t count toward today\u2019s stage';
+    var pct = C.stageHiddenPct(v.stage);
+    var roundNo = Math.min(v.rounds + 1, C.ROUNDS_PER_STAGE);
+    return 'Stage ' + v.stage + ' · ' + pct + '% hidden · Round ' + roundNo + ' of ' + C.ROUNDS_PER_STAGE;
+  }
+
   function renderPracticeBody() {
     var p = practice;
     var v = state.verses[p.vid];
-    var t = today();
+    var ref = C.refLabel(v.translation, v.abbrev, v.chapter, v.verse);
+    setChrome({
+      title: ref + ' · ' + v.translation.toUpperCase(),
+      meta: practiceMetaLabel(p, v),
+    });
+
     var bannerCls = p.mode === 'review' ? ' review' : (p.mode === 'extra' ? ' extra' : '');
     var banner, dots = '';
 
     if (p.mode === 'day1') {
-      banner = '<div class="practice-banner"><strong>Day 1 \u2014 read the verse.</strong> No blanks today. Read it carefully, then tap \u201CI\u2019ve studied it\u201D. Stage 2 unlocks tomorrow.</div>';
+      banner = '<div class="practice-banner"><strong>Day 1 — read the verse.</strong> No blanks today. Read it carefully, then tap \u201CI\u2019ve studied it\u201D. Stage 2 unlocks tomorrow.</div>';
     } else if (p.mode === 'review') {
-      banner = '<div class="practice-banner' + bannerCls + '"><strong>Memorized! Daily review</strong> \u2014 type the whole verse from memory.</div>';
+      banner = '<div class="practice-banner' + bannerCls + '"><strong>Memorized! Daily review</strong> — type the whole verse from memory.</div>';
     } else if (p.mode === 'extra') {
-      banner = '<div class="practice-banner' + bannerCls + '"><strong>Extra practice</strong> \u2014 doesn\u2019t count toward today\u2019s stage.</div>';
+      banner = '<div class="practice-banner' + bannerCls + '"><strong>Extra practice</strong> — doesn\u2019t count toward today\u2019s stage.</div>';
     } else {
       var pct = C.stageHiddenPct(v.stage);
       var roundNo = Math.min(v.rounds + 1, C.ROUNDS_PER_STAGE);
-      banner = '<div class="practice-banner"><strong>Stage ' + v.stage + '</strong> \u2014 ' + pct + '% of words hidden. Round ' + roundNo + ' of ' + C.ROUNDS_PER_STAGE + ' today.</div>';
-      dots = '<div class="dots" aria-label="Round ' + roundNo + ' of 5">' +
+      banner = '<div class="practice-banner"><strong>Stage ' + v.stage + '</strong> — ' + pct + '% of words hidden. Round ' + roundNo + ' of ' + C.ROUNDS_PER_STAGE + ' today.</div>';
+      dots = '<div class="dots" role="img" aria-label="Round ' + roundNo + ' of 5">' +
         [0, 1, 2, 3, 4].map(function (i) {
           return '<i class="' + (i < v.rounds ? 'done' : (i === v.rounds ? 'now' : '')) + '"></i>';
-        }).join('') + '</div>';
+        }).join('') +
+        '<span class="dots-label">' + roundNo + ' / ' + C.ROUNDS_PER_STAGE + '</span>' +
+        '</div>';
     }
 
     // scripture with blanks
@@ -589,60 +948,61 @@
       return '<span>' + esc(tok.pre) + esc(tok.core) + esc(tok.post) + '</span>';
     }).join(' ');
 
-    var refTag = '<span class="ref-tag">' + esc(C.refLabel(v.translation, v.abbrev, v.chapter, v.verse)) + ' \u00B7 ' + esc(v.translation.toUpperCase()) + '</span>';
+    var refTag = '<span class="ref-tag">' + esc(ref) + ' \u00B7 ' + esc(v.translation.toUpperCase()) + '</span>';
 
     // action area
     var actions;
     if (p.message) {
-      actions = '<div class="practice-banner' + (p.mode === 'review' ? ' review' : '') + '" style="margin-top:16px">' + p.message + '</div>' +
-        '<div class="btnrow" style="margin-top:12px">' + p.messageButtons + '</div>';
+      actions = '<div class="practice-banner' + (p.mode === 'review' ? ' review' : '') + '" style="margin-bottom:10px">' + p.message + '</div>' +
+        '<div class="btnrow">' + p.messageButtons + '</div>';
     } else if (p.mode === 'day1') {
-      actions = '<div class="btnrow" style="margin-top:16px">' +
-        '<button class="btn btn-primary btn-block" id="p-studied">' + ICON.check + 'I\u2019ve studied it</button></div>' +
-        '<div class="btnrow" style="margin-top:10px"><button class="btn btn-ghost btn-block" id="p-leave">Leave practice</button></div>';
+      actions = '<div class="btnrow">' +
+        '<button class="btn btn-primary" id="p-studied">' + ICON.check + 'I\u2019ve studied it</button>' +
+        '<button class="btn btn-ghost" id="p-leave">Leave practice <kbd>Esc</kbd></button></div>';
     } else if (p.roundDone) {
-      actions = '<div class="btnrow" style="margin-top:16px">' + p.messageButtons + '</div>';
+      actions = '<div class="btnrow">' + p.messageButtons + '</div>';
     } else {
-      var checkLbl = p.mode === 'review' ? 'Check' : 'Check';
       var showLbl = p.mode === 'extra' || p.mode === 'review' ? 'Show answer' : 'Show answers';
       actions = '<div id="p-feedback"></div>' +
-        '<div class="btnrow" style="margin-top:16px">' +
-        '<button class="btn btn-primary" id="p-check">' + ICON.check + ' ' + checkLbl + '</button>' +
-        '<button class="btn btn-outline" id="p-show">' + ICON.info + ' ' + showLbl + '</button>' +
+        '<div class="btnrow" style="margin-top:10px">' +
+        '<button class="btn btn-primary" id="p-check">' + ICON.check + ' Check</button>' +
+        '<button class="btn btn-outline" id="p-show">' + ICON.eye + ' ' + showLbl + '</button>' +
+        '<span style="flex:1"></span>' +
         (p.mode === 'extra'
           ? '<button class="btn btn-ghost" id="p-leave">Done</button>'
-          : '<button class="btn btn-ghost" id="p-leave">Leave practice</button>') +
+          : '<button class="btn btn-ghost" id="p-leave">Leave practice <kbd>Esc</kbd></button>') +
         '</div>';
     }
 
-    return '<div class="screen">' + topBar('', { noSettings: true }) +
-      '<h1 class="screen-title" id="screen-heading" tabindex="-1" style="font-size:1.25rem;margin-bottom:12px">' +
-      esc(C.refLabel(v.translation, v.abbrev, v.chapter, v.verse)) +
-      ' <span class="badge badge-tr" style="vertical-align:middle">' + esc(v.translation.toUpperCase()) + '</span></h1>' +
+    return '<div class="screen narrow">' +
       '<div class="practice-head">' + banner + dots + '</div>' +
       '<div class="card scripture-card"><div class="scripture">' + refTag + html + '</div></div>' +
-      '<div class="card tight" id="p-actions">' + actions + '</div>' +
+      '<div class="actionbar" id="p-actions">' + actions + '</div>' +
       '</div>';
   }
 
   SCREENS.practice = function () {
-    if (!practice) { goReplace('home', {}); return ''; }
+    if (!practice) {
+      setChrome({ title: 'Practice', meta: '' });
+      replaceAfterRender = { screen: 'today', params: {} };
+      return '<div class="screen narrow"></div>';
+    }
     return renderPracticeBody();
   };
 
   function feedback(msg, kind) {
     var box = $('#p-feedback');
     if (box) {
-      box.innerHTML = '<div class="form-' + (kind || 'note') + '" style="' + (kind === 'error' ? '' : 'background:var(--info-soft);color:var(--ink);border-radius:11px;padding:10px 13px;font-size:.88rem;margin-top:2px') + '">' + msg + '</div>';
+      box.innerHTML = '<div class="form-' + (kind || 'note') + '" style="margin-bottom:10px">' + msg + '</div>';
     }
   }
 
   function refreshPractice() {
     if (!isPracticeScreen()) return;
-    appRoot.innerHTML = renderPracticeBody();
+    contentRoot.innerHTML = renderPracticeBody();
+    applyChrome();
     bindPractice();
-    var heading = $('#screen-heading', appRoot);
-    if (heading) { try { heading.focus({ preventScroll: true }); } catch (e) {} }
+    if (headingEl) { try { headingEl.focus({ preventScroll: true }); } catch (e) {} }
   }
 
   function completeRound(degenerate) {
@@ -655,15 +1015,16 @@
     if (v.rounds >= C.ROUNDS_PER_STAGE) v.stageDoneDate = t;
     p.roundDone = true;
     save();
+    recordPractice();
 
     var msg, btns;
     if (degenerate) {
-      msg = 'This verse has no hideable words \u2014 the round finished by itself. Progress saved.';
+      msg = 'This verse has no hideable words — the round finished by itself. Progress saved.';
     } else if (v.rounds >= C.ROUNDS_PER_STAGE) {
       if (v.stage >= C.STAGES_TOTAL) {
         msg = '<strong>Verse memorized!</strong> Your daily full-verse review starts tomorrow.';
       } else {
-        msg = '<strong>Stage ' + v.stage + ' complete \u2014 all 5 rounds!</strong> Stage ' + (v.stage + 1) + ' (' + C.stageHiddenPct(v.stage + 1) + '% hidden) unlocks tomorrow.';
+        msg = '<strong>Stage ' + v.stage + ' complete — all 5 rounds!</strong> Stage ' + (v.stage + 1) + ' (' + C.stageHiddenPct(v.stage + 1) + '% hidden) unlocks tomorrow.';
       }
     } else {
       msg = '<strong>Round ' + v.rounds + ' of ' + C.ROUNDS_PER_STAGE + ' complete!</strong>' + (p.shownAnswers ? ' (answers were shown)' : '');
@@ -686,6 +1047,7 @@
     v.lastReviewDate = today();
     p.roundDone = true;
     save();
+    recordPractice();
     p.message = '<strong>Review complete for today!</strong> See you tomorrow.' + (p.shownAnswers ? ' (answers were shown)' : '');
     p.messageButtons = '<button class="btn btn-primary" data-act="done-today">' + ICON.check + 'Done</button>' +
       '<button class="btn btn-outline" data-act="review-again">Review again anyway</button>';
@@ -695,7 +1057,8 @@
   function completeExtra() {
     var p = practice;
     p.roundDone = true;
-    p.message = '<strong>Extra round complete!</strong> It doesn\u2019t count toward today\u2019s stage \u2014 nice reps though.';
+    recordPractice();
+    p.message = '<strong>Extra round complete!</strong> It doesn\u2019t count toward today\u2019s stage — nice reps though.';
     p.messageButtons = '<button class="btn btn-primary" data-act="another-round">' + ICON.undo + 'Another round</button>' +
       '<button class="btn btn-solid" data-act="done-today">Done</button>';
     refreshPractice();
@@ -722,7 +1085,6 @@
 
   function checkAnswers() {
     var p = practice;
-    var v = state.verses[p.vid];
     var anyFilled = false, allCorrect = true, wrongCount = 0;
     p.tokens.forEach(function (tok, i) {
       if (!p.hidden[i]) return;
@@ -742,7 +1104,7 @@
       else if (p.mode === 'extra') completeExtra();
       else completeRound(false);
     } else {
-      feedback('<strong>' + wrongCount + ' word' + (wrongCount === 1 ? '' : 's') + ' still wrong</strong> \u2014 check the red boxes and try again.', 'error');
+      feedback('<strong>' + wrongCount + ' word' + (wrongCount === 1 ? '' : 's') + ' still wrong</strong> — check the red boxes and try again.', 'error');
       refreshPractice();
     }
   }
@@ -765,7 +1127,7 @@
     var p = practice;
     if (!p) return;
     // blanks
-    $$('input.blank', appRoot).forEach(function (inp) {
+    $$('input.blank', contentRoot).forEach(function (inp) {
       var i = parseInt(inp.getAttribute('data-blank'), 10);
       on(inp, 'input', function () {
         p.inputs[i] = inp.value;
@@ -774,15 +1136,15 @@
       on(inp, 'keydown', function (e) {
         if (e.key !== 'Enter') return;
         e.preventDefault();
-        var blanks = $$('input.blank:not([disabled])', appRoot);
+        var blanks = $$('input.blank:not([disabled])', contentRoot);
         var pos = blanks.indexOf(inp);
         if (pos >= 0 && pos + 1 < blanks.length) blanks[pos + 1].focus();
         else { var chk = $('#p-check'); if (chk) chk.click(); }
       });
     });
-    on($('#p-check', appRoot), 'click', checkAnswers);
-    on($('#p-show', appRoot), 'click', showAnswers);
-    on($('#p-studied', appRoot), 'click', function () {
+    on($('#p-check', contentRoot), 'click', checkAnswers);
+    on($('#p-show', contentRoot), 'click', showAnswers);
+    on($('#p-studied', contentRoot), 'click', function () {
       var v = state.verses[p.vid];
       var t = today();
       v.stage = 2;
@@ -790,18 +1152,19 @@
       v.stageStartDate = C.tomorrow(t);
       v.stageDoneDate = null;
       save();
+      recordPractice();
       practice = null;
       toast('Day 1 complete \u2014 Stage 2 (10% hidden) unlocks tomorrow.');
-      // Replace the practice entry with the verse detail (not a new push).
-      nav[navIndex] = { screen: 'detail', params: { vid: p.vid } };
+      // Replace the practice entry with the verse in My verses (not a new push).
+      nav[navIndex] = { screen: 'verses', params: { vid: p.vid } };
       try { history.replaceState({ vm: navIndex }, ''); } catch (e) {}
       render();
     });
-    on($('#p-leave', appRoot), 'click', function () {
+    on($('#p-leave', contentRoot), 'click', function () {
       exitPracticeGuarded(function () { back(); });
     });
     // message buttons (delegated)
-    var acts = $('#p-actions', appRoot);
+    var acts = $('#p-actions', contentRoot);
     if (acts) {
       on(acts, 'click', function (e) {
         var b = e.target.closest ? e.target.closest('[data-act]') : null;
@@ -840,7 +1203,7 @@
   // ==================================================================
   var addSel = {
     tr: (state.settings && TRANSLATIONS_OK(state.settings.lastAddTr)) ? state.settings.lastAddTr : 'bsb',
-    abbrev: 'john', chapter: 1, checked: {}, searchErr: null, searchNote: null,
+    abbrev: 'john', chapter: 1, checked: {}, searchErr: null, searchNote: null, searchQ: '',
   };
   function TRANSLATIONS_OK(t) { return t === 'bsb' || t === 'web'; }
   function rememberAddTr() {
@@ -866,7 +1229,8 @@
     return Object.keys(addSel.checked).filter(function (k) { return addSel.checked[k]; }).length;
   }
 
-  SCREENS.add = function () {
+  SCREENS.add = function (params) {
+    setChrome({ title: 'Add a verse', meta: 'Search a reference or pick verses from the full Bible', actions: '' });
     var book = C.getBook(addSel.tr, addSel.abbrev);
     if (!book) { addSel.abbrev = 'john'; addSel.chapter = 1; book = C.getBook(addSel.tr, 'john'); }
     var chapCount = book ? book.chapters.length : 1;
@@ -883,11 +1247,9 @@
         '<span class="vnum">' + vnum + '</span><span>' + esc(text) + '</span></label>';
     });
     var n = checkedCount();
-    var confirmLabel = n === 0 ? 'Select verses above' : 'Add ' + n + ' verse' + (n === 1 ? '' : 's') + ' to memorize';
 
-    return '<div class="screen">' + topBar('') +
-      '<h1 class="screen-title" id="screen-heading" tabindex="-1">Add a verse</h1>' +
-      '<p class="screen-sub">Search a reference or pick verses from the full Bible.</p>' +
+    return '<div class="screen"><div class="addgrid">' +
+      '<div class="add-main">' +
       '<div class="card">' +
       '<div class="seg" role="group" aria-label="Translation">' +
       '<button data-tr="bsb" aria-pressed="' + (addSel.tr === 'bsb') + '">BSB</button>' +
@@ -895,28 +1257,33 @@
       '</div>' +
       '<label class="flabel" for="ref-search">Reference search</label>' +
       '<div style="display:flex;gap:8px">' +
-      '<input class="input" id="ref-search" placeholder="e.g. John 3:16, Psalm 23:1-4, Romans 8" autocomplete="off">' +
+      '<input class="input" id="ref-search" placeholder="e.g. John 3:16, Psalm 23:1-4, Romans 8" autocomplete="off" value="' + esc(addSel.searchQ) + '">' +
       '<button class="btn btn-solid" id="ref-go" style="flex:none">' + ICON.search + 'Find</button>' +
       '</div>' +
-      (addSel.searchErr ? '<div class="form-error">' + esc(addSel.searchErr) + '</div>' : '') +
-      (addSel.searchNote ? '<div class="form-note">' + esc(addSel.searchNote) + '</div>' : '') +
       '<label class="flabel" for="book-sel">Book</label>' +
       '<select class="input" id="book-sel">' + bookOptions(addSel.tr, addSel.abbrev) + '</select>' +
       '<label class="flabel" for="chap-sel">Chapter</label>' +
       '<select class="input" id="chap-sel">' + chapterOptions(addSel.tr, addSel.abbrev, addSel.chapter) + '</select>' +
-      '<div style="display:flex;gap:8px;margin-top:14px">' +
+      '<div style="display:flex;gap:8px;margin-top:14px;align-items:center">' +
       '<button class="btn btn-sm btn-outline" id="sel-all">Select all</button>' +
       '<button class="btn btn-sm btn-ghost" id="sel-clear">Clear</button>' +
-      '<span style="flex:1"></span>' +
-      '<span class="form-note" style="margin:0;align-self:center" id="sel-count">' + n + ' selected</span>' +
       '</div>' +
       '<div class="checklist" id="verse-checklist">' + (rows || '<div class="form-note" style="padding:14px">No verses in this chapter.</div>') + '</div>' +
-      '<button class="btn btn-primary btn-block" id="add-confirm" style="margin-top:16px"' + (n === 0 ? ' disabled' : '') + '>' + ICON.plus + ' ' + confirmLabel + '</button>' +
+      '</div></div>' +
+      '<aside class="add-side">' +
+      '<div class="card">' +
+      '<div class="sel-count-big" id="sel-count">' + n + '</div>' +
+      '<div class="sel-count-label">verse' + (n === 1 ? '' : 's') + ' selected</div>' +
+      (addSel.searchErr ? '<div class="form-error">' + esc(addSel.searchErr) + '</div>' : '') +
+      (addSel.searchNote ? '<div class="form-note info">' + esc(addSel.searchNote) + '</div>' : '') +
+      '<button class="btn btn-primary btn-block" id="add-confirm"' + (n === 0 ? ' disabled' : '') + '>' + ICON.plus + ' ' +
+      (n === 0 ? 'Select verses' : 'Add ' + n + ' verse' + (n === 1 ? '' : 's') + ' to memorize') + '</button>' +
+      '<p class="form-note" style="margin-top:12px">New verses start at <strong>Stage 1 · Day 1</strong> — read today, blanks from tomorrow.</p>' +
+      '</div></aside>' +
       '</div></div>';
   };
 
-  function bindAdd() {
-    var root = appRoot;
+  function bindAdd(root, params) {
     $$('[data-tr]', root).forEach(function (b) {
       on(b, 'click', function () {
         addSel.tr = b.getAttribute('data-tr');
@@ -935,6 +1302,7 @@
     function doSearch() {
       var inp = $('#ref-search', root);
       var q = inp ? inp.value : '';
+      addSel.searchQ = q;
       try {
         var parsed = C.parseReference(q);
         var expanded = C.expandReference(parsed, addSel.tr);
@@ -953,7 +1321,7 @@
         }
         addSel.searchNote = msg;
         render();
-        var first = $('.checkrow input:checked', appRoot);
+        var first = $('.checkrow input:checked', contentRoot);
         if (first && first.closest) {
           var row = first.closest('.checkrow');
           var reduce = false;
@@ -964,8 +1332,8 @@
         addSel.searchErr = err.message || 'Couldn\u2019t read that reference.';
         addSel.searchNote = null;
         render();
-        var inp2 = $('#ref-search', root);
-        if (inp2) inp2.focus();
+        var inp2 = $('#ref-search', contentRoot);
+        if (inp2) { inp2.focus(); }
       }
     }
     on($('#ref-go', root), 'click', doSearch);
@@ -1011,22 +1379,35 @@
         Object.keys(addSel.checked).forEach(function (k) { addSel.checked[k] = false; });
         save();
         toast('Added ' + added + ' verse' + (added === 1 ? '' : 's') + ' \u2014 Day 1 ready!' + (dupes ? ' (' + dupes + ' already saved)' : ''));
-        go('home', {});
+        go('today', {});
       } else if (dupes) {
         addSel.searchNote = dupes + ' selected verse' + (dupes === 1 ? '' : 's') + ' ' + (dupes === 1 ? 'was' : 'were') + ' already saved.';
         render();
       }
     });
+
+    // auto-search handed over from the command palette (consume the param
+    // first so the re-render it triggers doesn't search again)
+    if (params && params.ref) {
+      var handed = params.ref;
+      params.ref = null;
+      addSel.searchQ = handed;
+      var ri = $('#ref-search', root);
+      if (ri) ri.value = handed;
+      doSearch();
+    }
   }
 
   function updateAddCount() {
     var n = checkedCount();
-    var cnt = $('#sel-count', appRoot);
-    if (cnt) cnt.textContent = n + ' selected';
-    var btn = $('#add-confirm', appRoot);
+    var cnt = $('#sel-count', contentRoot);
+    if (cnt) cnt.textContent = String(n);
+    var lbl = $('.sel-count-label', contentRoot);
+    if (lbl) lbl.textContent = n + ' verse' + (n === 1 ? '' : 's') + ' selected';
+    var btn = $('#add-confirm', contentRoot);
     if (btn) {
       btn.disabled = n === 0;
-      btn.innerHTML = ICON.plus + ' ' + (n === 0 ? 'Select verses above' : 'Add ' + n + ' verse' + (n === 1 ? '' : 's') + ' to memorize');
+      btn.innerHTML = ICON.plus + ' ' + (n === 0 ? 'Select verses' : 'Add ' + n + ' verse' + (n === 1 ? '' : 's') + ' to memorize');
     }
   }
 
@@ -1048,6 +1429,7 @@
   }
 
   SCREENS.browse = function () {
+    setChrome({ title: 'Browse the Bible', meta: 'Read any chapter — add verses as you read' });
     var book = C.getBook(browseSel.tr, browseSel.abbrev);
     if (!book) { browseSel.abbrev = 'john'; browseSel.chapter = 1; book = C.getBook(browseSel.tr, 'john'); }
     var idx = null;
@@ -1072,37 +1454,32 @@
       var vnum = i + 1;
       var id = C.verseId(browseSel.tr, browseSel.abbrev, browseSel.chapter, vnum);
       var saved = !!state.verses[id];
-      rows += '<div class="card tight" style="display:flex;gap:12px;align-items:flex-start" id="browse-row-' + vnum + '">' +
-        '<span style="font-weight:800;color:var(--accent);min-width:1.7em">' + vnum + '</span>' +
-        '<span style="flex:1;font-family:var(--font-serif);font-size:1.05rem;line-height:1.6">' + esc(text) + '</span>' +
-        '<button class="iconbtn" data-badd="' + vnum + '" aria-label="Add verse ' + vnum + '" style="' + (saved ? 'opacity:.45' : '') + '">' + (saved ? ICON.check : ICON.plus) + '</button>' +
+      rows += '<div class="vrow" id="browse-row-' + vnum + '">' +
+        '<span class="vnum">' + vnum + '</span>' +
+        '<span class="vtext">' + esc(text) + '</span>' +
+        '<button class="vadd' + (saved ? ' saved' : '') + '" data-badd="' + vnum + '" aria-label="' + (saved ? 'Already in your verses' : 'Add verse ' + vnum) + '" title="' + (saved ? 'Already in your verses' : 'Add to memorization') + '">' + (saved ? ICON.check : ICON.plus) + '</button>' +
         '</div>';
     });
 
-    return '<div class="screen">' + topBar('') +
-      '<h1 class="screen-title" id="screen-heading" tabindex="-1">Browse the Bible</h1>' +
-      '<p class="screen-sub">Read any chapter. Tap <strong>+</strong> to add a verse to your memorization list.</p>' +
-      '<div class="card">' +
+    return '<div class="screen">' +
+      '<div class="card tight">' +
+      '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">' +
       '<div class="seg" role="group" aria-label="Translation">' +
       '<button data-btr="bsb" aria-pressed="' + (browseSel.tr === 'bsb') + '">BSB</button>' +
       '<button data-btr="web" aria-pressed="' + (browseSel.tr === 'web') + '">WEB</button>' +
       '</div>' +
-      '<div style="display:flex;gap:8px;margin-top:12px">' +
-      '<select class="input" id="b-book" style="flex:2">' + bookOptions(browseSel.tr, browseSel.abbrev) + '</select>' +
-      '<select class="input" id="b-chap" style="flex:1">' + chapterOptions(browseSel.tr, browseSel.abbrev, browseSel.chapter) + '</select>' +
-      '</div>' +
-      '<div class="btnrow" style="margin-top:10px">' +
-      '<button class="btn btn-sm btn-outline" id="b-prev"' + (idx && idx.prevDisabled ? ' disabled' : '') + '>' + ICON.back + 'Previous chapter</button>' +
-      '<button class="btn btn-sm btn-outline" id="b-next" style="flex:none"' + (idx && idx.nextDisabled ? ' disabled' : '') + '>Next chapter' + ICON.next + '</button>' +
-      '</div>' +
-      '</div>' +
+      '<select class="input" id="b-book" style="flex:2;min-width:180px;width:auto">' + bookOptions(browseSel.tr, browseSel.abbrev) + '</select>' +
+      '<select class="input" id="b-chap" style="flex:1;min-width:130px;width:auto">' + chapterOptions(browseSel.tr, browseSel.abbrev, browseSel.chapter) + '</select>' +
+      '<button class="btn btn-sm btn-outline" id="b-prev"' + (idx && idx.prevDisabled ? ' disabled' : '') + '>' + ICON.back + 'Prev</button>' +
+      '<button class="btn btn-sm btn-outline" id="b-next"' + (idx && idx.nextDisabled ? ' disabled' : '') + '>Next' + ICON.next + '</button>' +
+      '</div></div>' +
       '<div class="section-label">' + esc(book ? book.name : '') + ' ' + browseSel.chapter + '</div>' +
-      (rows || '<div class="card empty">Nothing to show here.</div>') +
-      '</div>';
+      '<div class="card reading">' +
+      (rows || '<div class="empty" style="padding:24px">Nothing to show here.</div>') +
+      '</div></div>';
   };
 
-  function bindBrowse() {
-    var root = appRoot;
+  function bindBrowse(root) {
     $$('[data-btr]', root).forEach(function (b) {
       on(b, 'click', function () { browseSel.tr = b.getAttribute('data-btr'); rememberBrowse(); render(); });
     });
@@ -1150,17 +1527,18 @@
   SCREENS.settings = function () {
     var s = state.settings;
     var notifStatus = notifStatusLine();
-    return '<div class="screen">' + topBar('') +
-      '<h1 class="screen-title" id="screen-heading" tabindex="-1">Settings &amp; help</h1>' +
+    var streak = s.streak || 0;
+    setChrome({ title: 'Settings & help', meta: 'Appearance, reminders, data' });
+    return '<div class="screen narrow">' +
       '<div class="card">' +
       '<div class="section-label" style="margin-top:2px">Appearance</div>' +
-      '<div class="settingrow stack"><div class="sinfo"><div class="stitle">Theme</div><div class="ssub">System follows your device.</div></div>' +
+      '<div class="settingrow"><div class="sinfo"><div class="stitle">Theme</div><div class="ssub">System follows your device. You can also cycle it from the sidebar.</div></div>' +
       '<div class="seg" role="group" aria-label="Theme">' +
       '<button data-theme-opt="system" aria-pressed="' + (s.theme === 'system') + '">System</button>' +
       '<button data-theme-opt="light" aria-pressed="' + (s.theme === 'light') + '">Light</button>' +
       '<button data-theme-opt="dark" aria-pressed="' + (s.theme === 'dark') + '">Dark</button>' +
       '</div></div>' +
-      '<div class="settingrow stack"><div class="sinfo"><div class="stitle">Verse text size</div><div class="ssub">Applies to scripture everywhere.</div></div>' +
+      '<div class="settingrow"><div class="sinfo"><div class="stitle">Verse text size</div><div class="ssub">Applies to scripture everywhere.</div></div>' +
       '<div class="seg" role="group" aria-label="Text size">' +
       '<button data-size-opt="small" aria-pressed="' + (s.textSize === 'small') + '">Small</button>' +
       '<button data-size-opt="normal" aria-pressed="' + (s.textSize === 'normal') + '">Normal</button>' +
@@ -1176,11 +1554,22 @@
       (notifPermissionDefault() ? '<div class="btnrow" style="margin-top:12px"><button class="btn btn-outline btn-block" id="notif-allow">' + ICON.bell + 'Allow notifications</button></div>' : '') +
       '</div>' +
       '<div class="card">' +
+      '<div class="section-label" style="margin-top:2px">Practice</div>' +
+      '<div class="settingrow"><div class="sinfo"><div class="stitle">Streak</div><div class="ssub">' +
+      (streak > 0
+        ? 'You\u2019ve practiced ' + streak + ' day' + (streak === 1 ? '' : 's') + ' in a row' + (s.lastPracticeDay ? ' — last: ' + s.lastPracticeDay : '') + '. Any completed round, Day 1 or review keeps it alive.'
+        : 'No streak yet — finish any practice today to begin. A streak counts consecutive days with at least one completed practice.') +
+      '</div></div></div>' +
+      '<div class="settingrow"><div class="sinfo"><div class="stitle">Reset all progress</div><div class="ssub">Every verse returns to Stage 1. Your list stays; stage, review and skip progress is cleared.</div></div>' +
+      '<button class="btn btn-danger" id="s-reset">' + ICON.undo + 'Reset</button></div>' +
+      '</div>' +
+      '<div class="card">' +
       '<div class="section-label" style="margin-top:2px">Learn</div>' +
-      '<button class="btn btn-solid btn-block" id="s-help">' + ICON.info + 'How it works</button>' +
-      '<div class="section-label">Data</div>' +
-      '<button class="btn btn-danger btn-block" id="s-reset">' + ICON.undo + 'Reset all progress</button>' +
-      '<p class="about">Verse Memorizer \u00B7 BSB &amp; WEB (public domain)<br>All progress lives on this device. No account, no network.</p>' +
+      '<div class="btnrow">' +
+      '<button class="btn btn-solid" id="s-help">' + ICON.info + 'How it works</button>' +
+      '<button class="btn btn-solid" id="s-keys">' + ICON.keyboard + 'Keyboard shortcuts</button>' +
+      '</div>' +
+      '<p class="about">Verse Memorizer v' + APP_VERSION + ' \u00B7 BSB &amp; WEB (public domain)<br>All progress lives on this device. No account, no network.</p>' +
       '</div></div>';
   };
 
@@ -1205,8 +1594,7 @@
     return 'On at ' + time + ' \u2014 tap \u201CA Allow notifications\u201D below so reminders can appear.';
   }
 
-  function bindSettings() {
-    var root = appRoot;
+  function bindSettings(root) {
     $$('[data-theme-opt]', root).forEach(function (b) {
       on(b, 'click', function () { state.settings.theme = b.getAttribute('data-theme-opt'); save(); applyTheme(); render(); });
     });
@@ -1220,10 +1608,6 @@
       if (st) st.innerHTML = notifStatusLine();
       var row = $('#notif-time-row', root);
       if (row) row.style.cssText = e.target.checked ? '' : 'opacity:.45;pointer-events:none';
-      var allow = $('#notif-allow', root);
-      if (allow && notifPermissionDefault() && e.target.checked) {
-        // (allow button already rendered; nothing to do)
-      }
     });
     on($('#notif-time', root), 'change', function (e) {
       var m = /^(\d{1,2}):(\d{1,2})$/.exec(e.target.value || '');
@@ -1239,22 +1623,21 @@
       try {
         if (typeof Notification === 'undefined') { toast('This browser has no notification support.'); return; }
         var p = Notification.requestPermission(function (perm) {
-          if (perm === 'granted') toast('Reminders allowed \u2014 see you at your reminder time.');
-          else if (perm === 'denied') toast('Notifications blocked \u2014 reminders may not appear.');
-          var st = $('#notif-status', appRoot);
-          if (st) st.innerHTML = notifStatusLine();
-          var ab = $('#notif-allow', appRoot);
-          if (ab && Notification.permission !== 'default') ab.parentNode.removeChild(ab);
+          afterPerm(perm);
         });
-        if (p && p.then) p.then(function (perm) {
-          if (perm === 'granted') toast('Reminders allowed \u2014 see you at your reminder time.');
-          else if (perm === 'denied') toast('Notifications blocked \u2014 reminders may not appear.');
-          var st = $('#notif-status', appRoot);
-          if (st) st.innerHTML = notifStatusLine();
-        });
+        if (p && p.then) p.then(function (perm) { afterPerm(perm); });
       } catch (e) { toast('Couldn\u2019t request notification permission.'); }
+      function afterPerm(perm) {
+        if (perm === 'granted') toast('Reminders allowed \u2014 see you at your reminder time.');
+        else if (perm === 'denied') toast('Notifications blocked \u2014 reminders may not appear.');
+        var st = $('#notif-status', contentRoot);
+        if (st) st.innerHTML = notifStatusLine();
+        var ab = $('#notif-allow', contentRoot);
+        if (ab && Notification.permission !== 'default') ab.parentNode.removeChild(ab);
+      }
     });
-    on($('#s-help', root), 'click', function () { go('help', {}); });
+    on($('#s-help', root), 'click', function () { navGo('help'); });
+    on($('#s-keys', root), 'click', function () { openShortcuts(); });
     on($('#s-reset', root), 'click', function () {
       confirmDialog({
         title: 'Reset all progress?',
@@ -1270,7 +1653,7 @@
         });
         save();
         toast('All progress reset \u2014 every verse is back to Day 1.');
-        go('home', {});
+        go('today', {});
       });
     });
   }
@@ -1279,119 +1662,269 @@
   // SCREEN: help
   // ==================================================================
   SCREENS.help = function () {
-    return '<div class="screen">' + topBar('') +
-      '<h1 class="screen-title" id="screen-heading" tabindex="-1">How it works</h1>' +
-      '<p class="screen-sub">Verse Memorizer uses gentle, daily spaced repetition \u2014 one small stage per day.</p>' +
+    setChrome({ title: 'How it works', meta: 'The gentle daily method' });
+    return '<div class="screen narrow">' +
       '<div class="card">' +
-      '<div class="help-step"><span class="n">1</span><div><div class="ht">Day 1 \u2014 read and confirm</div><div class="hd">The verse is shown in full. Read it carefully and tap \u201CI\u2019ve studied it\u201D. That\u2019s the whole of Day 1.</div></div></div>' +
-      '<div class="help-step"><span class="n">2</span><div><div class="ht">Days 2\u201311 \u2014 fill in the blanks</div><div class="hd">Each day is one stage: 5 short rounds, each hiding a different slice of the verse. Day 2 hides 10% of the words, day 3 hides 20%, \u2026 day 11 hides everything. Finish a stage early and you\u2019re simply \u201Cdone for today\u201D \u2014 the next stage unlocks tomorrow, because sleep is part of memorization.</div></div></div>' +
-      '<div class="help-step"><span class="n">3</span><div><div class="ht">Day 12+ \u2014 daily review</div><div class="hd">After stage 11 the verse is memorized. Once a day, type the whole verse from memory to keep it sharp. Miss a day? No problem \u2014 review is just due again.</div></div></div>' +
-      '<div class="help-step"><span class="n">4</span><div><div class="ht">Many verses at once</div><div class="hd">Add as many verses as you like. \u201CToday\u2019s practice\u201D always shows everything due, and each verse keeps its own plan.</div></div></div>' +
-      '<div class="help-step"><span class="n">5</span><div><div class="ht">Skip a day, guilt-free</div><div class="hd">Life happens. \u201CSkip today\u201D marks a verse (or all of them) as intentionally passed \u2014 nothing is lost, and the same stage resumes tomorrow. You can undo a skip any time today.</div></div></div>' +
-      '<div class="help-step"><span class="n">6</span><div><div class="ht">Extra practice (optional)</div><div class="hd">Locked verses offer an optional extra round. It never counts toward today\u2019s stage \u2014 it\u2019s just a bonus rep.</div></div></div>' +
+      '<p class="lede">Verse Memorizer uses gentle, daily spaced repetition — one small stage per day.</p>' +
+      '<div class="help-step"><span class="n">1</span><div><div class="ht">Day 1 — read and confirm</div><div class="hd">The verse is shown in full. Read it carefully and tap \u201CI\u2019ve studied it\u201D. That\u2019s the whole of Day 1.</div></div></div>' +
+      '<div class="help-step"><span class="n">2</span><div><div class="ht">Days 2\u201311 — fill in the blanks</div><div class="hd">Each day is one stage: 5 short rounds, each hiding a different slice of the verse. Day 2 hides 10% of the words, day 3 hides 20%, \u2026 day 11 hides everything. Finish a stage early and you\u2019re simply \u201Cdone for today\u201D — the next stage unlocks tomorrow, because sleep is part of memorization.</div></div></div>' +
+      '<div class="help-step"><span class="n">3</span><div><div class="ht">Day 12+ — daily review</div><div class="hd">After stage 11 the verse is memorized. Once a day, type the whole verse from memory to keep it sharp. Miss a day? No problem — review is just due again.</div></div></div>' +
+      '<div class="help-step"><span class="n">4</span><div><div class="ht">Many verses at once</div><div class="hd">Add as many verses as you like. \u201CToday\u201D always shows everything due, and each verse keeps its own plan.</div></div></div>' +
+      '<div class="help-step"><span class="n">5</span><div><div class="ht">Skip a day, guilt-free</div><div class="hd">Life happens. \u201CSkip today\u201D marks a verse (or all of them) as intentionally passed — nothing is lost, and the same stage resumes tomorrow. You can undo a skip any time today.</div></div></div>' +
+      '<div class="help-step"><span class="n">6</span><div><div class="ht">Extra practice (optional)</div><div class="hd">Locked verses offer an optional extra round. It never counts toward today\u2019s stage — it\u2019s just a bonus rep.</div></div></div>' +
       '</div>' +
-      '<div class="card"><p class="form-note" style="margin:0">Tips: type what you remember \u2014 punctuation around a hidden word stays visible, and checking is forgiving about smart quotes and dashes. \u201CShow answers\u201D completes the round if you\u2019d rather move on.</p></div>' +
-      '<div class="btnrow"><button class="btn btn-primary btn-block" data-go="home">Back home</button></div>' +
+      '<div class="card"><p class="form-note" style="margin:0">Tips: type what you remember — punctuation around a hidden word stays visible, and checking is forgiving about smart quotes and dashes. \u201CShow answers\u201D completes the round if you\u2019d rather move on.</p></div>' +
+      '<div class="btnrow"><button class="btn btn-primary" data-go="today">Back to Today</button></div>' +
       '</div>';
   };
 
   // ==================================================================
-  // wiring: delegated navigation from rendered screens
+  // command palette
   // ==================================================================
-  function bindCommon(root) {
-    bindTopBar(root);
-    $$('[data-go]', root).forEach(function (b) {
-      on(b, 'click', function () { go(b.getAttribute('data-go'), {}); });
+  var palOpen = false;
+  var palItems = [];
+  var palActive = 0;
+  var palLastFocus = null;
+
+  function paletteCommands() {
+    var t = today();
+    var vs = verseList();
+    var due = vs.filter(function (v) { return C.dueToday(v, t); });
+    var skipped = vs.filter(function (v) { return v.skippedDate === t; });
+    var cmds = [];
+    if (state.settings.theme !== 'light') cmds.push({ icon: ICON.sun, label: 'Use light theme', kind: 'Theme', run: function () { state.settings.theme = 'light'; save(); applyTheme(); toast('Theme: Light'); if (current().screen === 'settings') render(); } });
+    if (state.settings.theme !== 'dark') cmds.push({ icon: ICON.moon, label: 'Use dark theme', kind: 'Theme', run: function () { state.settings.theme = 'dark'; save(); applyTheme(); toast('Theme: Dark'); if (current().screen === 'settings') render(); } });
+    if (state.settings.theme !== 'system') cmds.push({ icon: ICON.monitor, label: 'Follow system theme', kind: 'Theme', run: function () { state.settings.theme = 'system'; save(); applyTheme(); toast('Theme: System'); if (current().screen === 'settings') render(); } });
+    cmds.push({ icon: ICON.keyboard, label: 'Keyboard shortcuts', kind: 'Help', run: function () { openShortcuts(); } });
+    cmds.push({ icon: ICON.info, label: 'How it works', kind: 'Help', run: function () { navGo('help'); } });
+    if (due.length) cmds.push({ icon: ICON.skip, label: 'Skip today \u2014 all ' + due.length + ' due verse' + (due.length === 1 ? '' : 's'), kind: 'Action', run: function () { due.forEach(function (v) { v.skippedDate = t; }); save(); toast(due.length + ' verse' + (due.length === 1 ? '' : 's') + ' skipped \u2014 back tomorrow, nothing lost.'); render(); } });
+    if (skipped.length) cmds.push({ icon: ICON.undo, label: 'Undo today\u2019s skips (' + skipped.length + ')', kind: 'Action', run: function () { skipped.forEach(function (v) { v.skippedDate = null; }); save(); toast('Skips undone \u2014 everything is due again.'); render(); } });
+    return cmds;
+  }
+
+  function paletteScreens() {
+    return [
+      { go: 'today', icon: ICON.calendar, label: 'Today \u2014 practice queue' },
+      { go: 'verses', icon: ICON.list, label: 'My verses' },
+      { go: 'add', icon: ICON.plusSquare, label: 'Add a verse' },
+      { go: 'browse', icon: ICON.book, label: 'Browse the Bible' },
+      { go: 'settings', icon: ICON.gear, label: 'Settings & help' },
+      { go: 'help', icon: ICON.info, label: 'How it works' },
+    ];
+  }
+
+  function highlight(label, q) {
+    if (!q) return esc(label);
+    var i = label.toLowerCase().indexOf(q.toLowerCase());
+    if (i < 0) return esc(label);
+    return esc(label.slice(0, i)) + '<em>' + esc(label.slice(i, i + q.length)) + '</em>' + esc(label.slice(i + q.length));
+  }
+
+  function buildPaletteItems(q) {
+    q = (q || '').trim();
+    var ql = q.toLowerCase();
+    var items = [];
+    var seenOpen = {}; // dedupe "Open X" items for the same verse id
+    // 1) saved verses matching the query text
+    if (q) {
+      verseList()
+        .filter(function (v) { return C.refLabel(v.translation, v.abbrev, v.chapter, v.verse).toLowerCase().indexOf(ql) >= 0; })
+        .slice(0, 5)
+        .forEach(function (v) {
+          seenOpen[v.id] = true;
+          items.push({
+            icon: ICON.book, kind: 'Saved verse',
+            label: 'Open ' + C.refLabel(v.translation, v.abbrev, v.chapter, v.verse) + ' (' + v.translation.toUpperCase() + ')',
+            run: function () { navGo('verses', { vid: v.id }); },
+          });
+        });
+      // 2) parse as a reference → open (if saved) or add
+      try {
+        var parsed = C.parseReference(q);
+        var expanded = C.expandReference(parsed, 'bsb');
+        if (expanded.verses.length) {
+          var v1 = expanded.verses[0];
+          var refB = C.refLabel('bsb', parsed.abbrev, parsed.chapter, v1);
+          var savedId = C.verseId('bsb', parsed.abbrev, parsed.chapter, v1);
+          if (state.verses[savedId]) {
+            if (!seenOpen[savedId]) items.push({ icon: ICON.book, kind: 'Saved verse', label: 'Open ' + refB + ' (BSB)', run: function () { navGo('verses', { vid: savedId }); } });
+          } else {
+            items.push({ icon: ICON.plusSquare, kind: 'Add', label: 'Add ' + refB + ' (BSB) to memorize', run: function () { navGo('add', { ref: q }); } });
+          }
+          var savedWeb = C.verseId('web', parsed.abbrev, parsed.chapter, v1);
+          if (C.verseExists('web', parsed.abbrev, parsed.chapter, v1)) {
+            var refW = C.refLabel('web', parsed.abbrev, parsed.chapter, v1);
+            if (state.verses[savedWeb]) {
+              if (!seenOpen[savedWeb]) items.push({ icon: ICON.book, kind: 'Saved verse', label: 'Open ' + refW + ' (WEB)', run: function () { navGo('verses', { vid: savedWeb }); } });
+            } else {
+              items.push({ icon: ICON.plusSquare, kind: 'Add', label: 'Add ' + refW + ' (WEB) to memorize', run: function () { addSel.tr = 'web'; rememberAddTr(); navGo('add', { ref: q }); } });
+            }
+          }
+        }
+      } catch (e) { /* not a reference — fine */ }
+    }
+    // 3) screens
+    paletteScreens().forEach(function (s) {
+      if (!q || s.label.toLowerCase().indexOf(ql) >= 0) {
+        items.push({ icon: s.icon, kind: 'Screen', label: s.label, run: function () { navGo(s.go, {}); } });
+      }
     });
-    $$('.ventry', root).forEach(function (b) {
-      on(b, 'click', function () {
-        var vid = b.getAttribute('data-vid');
-        var v = state.verses[vid];
-        if (!v) return;
-        var t = today();
-        // On "Today's practice": due → practice, locked → locked screen.
-        // Elsewhere (My verses): every entry opens verse detail.
-        if (current().screen !== 'today') { go('detail', { vid: vid }); return; }
-        if (C.lockedToday(v, t)) { go('locked', { vid: vid }); return; }
-        if (v.skippedDate === t) { go('detail', { vid: vid }); return; }
-        if (v.stage === 1) { startPractice(vid, 'day1'); return; }
-        if (v.completed) { startPractice(vid, 'review'); return; }
-        startPractice(vid, 'stage');
+    // 4) commands
+    if (!q) {
+      paletteCommands().slice(0, 4).forEach(function (c) { items.push(c); });
+    } else {
+      paletteCommands().forEach(function (c) {
+        if (c.label.toLowerCase().indexOf(ql) >= 0) items.push(c);
       });
-    });
+    }
+    return items.slice(0, 12);
+  }
+
+  function renderPalItems() {
+    var q = palInput.value;
+    palItems = buildPaletteItems(q);
+    if (palActive >= palItems.length) palActive = Math.max(0, palItems.length - 1);
+    if (!palItems.length) {
+      palResults.innerHTML = '<div class="pal-empty">No matches. Try a reference like \u201CJohn 3:16\u201D, a screen, or a command.</div>';
+      return;
+    }
+    palResults.innerHTML = palItems.map(function (it, i) {
+      return '<button class="pal-item' + (i === palActive ? ' active' : '') + '" role="option" aria-selected="' + (i === palActive) + '" data-pal-idx="' + i + '">' +
+        '<span class="pal-ico">' + it.icon + '</span>' +
+        '<span class="pal-label">' + highlight(it.label, q.trim()) + '</span>' +
+        '<span class="pal-kind">' + esc(it.kind) + '</span>' +
+        '</button>';
+    }).join('');
+  }
+
+  function openPalette() {
+    if (palOpen) { palInput.focus(); palInput.select(); return; }
+    palLastFocus = document.activeElement;
+    palOpen = true;
+    palRoot.classList.add('open');
+    palInput.value = '';
+    palActive = 0;
+    renderPalItems();
+    palInput.focus();
+  }
+  function closePalette() {
+    if (!palOpen) return;
+    palOpen = false;
+    palRoot.classList.remove('open');
+    if (palLastFocus && palLastFocus.focus) { try { palLastFocus.focus({ preventScroll: true }); } catch (e) {} }
+    palLastFocus = null;
+  }
+  function runPalItem(i) {
+    var it = palItems[i];
+    if (!it) return;
+    closePalette();
+    it.run();
+  }
+
+  on(palInput, 'input', function () { palActive = 0; renderPalItems(); });
+  on(palInput, 'keydown', function (e) {
+    if (e.key === 'ArrowDown') { e.preventDefault(); palActive = (palActive + 1) % Math.max(1, palItems.length); renderPalItems(); scrollPalActive(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); palActive = (palActive - 1 + palItems.length) % Math.max(1, palItems.length); renderPalItems(); scrollPalActive(); }
+    else if (e.key === 'Enter') { e.preventDefault(); runPalItem(palActive); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePalette(); }
+  });
+  on(palResults, 'click', function (e) {
+    var b = e.target.closest ? e.target.closest('[data-pal-idx]') : null;
+    if (b) runPalItem(parseInt(b.getAttribute('data-pal-idx'), 10));
+  });
+  on(palResults, 'mousemove', function (e) {
+    var b = e.target.closest ? e.target.closest('[data-pal-idx]') : null;
+    if (b) {
+      var i = parseInt(b.getAttribute('data-pal-idx'), 10);
+      if (i !== palActive) { palActive = i; renderPalItems(); }
+    }
+  });
+  on($('[data-pal="close"]'), 'click', function () { closePalette(); });
+
+  function scrollPalActive() {
+    var el = $('.pal-item.active', palResults);
+    if (el && el.scrollIntoView) { try { el.scrollIntoView({ block: 'nearest' }); } catch (e) {} }
   }
 
   // ==================================================================
-  // per-screen bindings
+  // keyboard shortcuts
   // ==================================================================
-  function bindDetail(root, params) {
-    var vid = params.vid;
-    on($('#d-practice', root), 'click', function () {
-      var v = state.verses[vid];
-      if (!v) return;
-      var t = today();
-      if (v.skippedDate === t) { startPractice(vid, v.stage === 1 ? 'day1' : (v.completed ? 'review' : 'stage')); return; }
-      if (C.lockedToday(v, t)) { go('locked', { vid: vid }); return; }
-      if (v.stage === 1) { startPractice(vid, 'day1'); return; }
-      if (v.completed) { startPractice(vid, 'review'); return; }
-      startPractice(vid, 'stage');
-    });
-    on($('#d-skip', root), 'click', function () {
-      var v = state.verses[vid];
-      if (!v) return;
-      v.skippedDate = today();
-      save();
-      toast('Skipped today \u2014 back tomorrow. Nothing is lost.');
-      render();
-    });
-    on($('#d-unskip', root), 'click', function () {
-      var v = state.verses[vid];
-      if (!v) return;
-      v.skippedDate = null;
-      save();
-      toast('Skip undone \u2014 this verse is due again.');
-      render();
-    });
-    on($('#d-delete', root), 'click', function () {
-      var v = state.verses[vid];
-      if (!v) return;
-      confirmDialog({
-        title: 'Delete this verse?',
-        body: C.refLabel(v.translation, v.abbrev, v.chapter, v.verse) + ' and all of its progress will be removed from your list.',
-        confirm: 'Delete', cancel: 'Keep it', danger: true,
-      }).then(function (yes) {
-        if (!yes) return;
-        delete state.verses[vid];
-        save();
-        toast('Verse deleted.');
-        go('verses', {});
-      });
+  function openShortcuts() {
+    staticModal(
+      '<div class="modal-backdrop" data-act="close"></div>' +
+      '<div class="modal">' +
+      '<button class="modal-x" data-act="close" aria-label="Close">' + ICON.x + '</button>' +
+      '<h3>Keyboard shortcuts</h3>' +
+      '<table class="sc-table"><tbody>' +
+      '<tr><td>Today\u2019s practice</td><td><kbd>T</kbd></td></tr>' +
+      '<tr><td>My verses</td><td><kbd>V</kbd></td></tr>' +
+      '<tr><td>Add a verse</td><td><kbd>A</kbd></td></tr>' +
+      '<tr><td>Browse the Bible</td><td><kbd>B</kbd></td></tr>' +
+      '<tr><td>Settings &amp; help</td><td><kbd>S</kbd></td></tr>' +
+      '<tr><td>How it works</td><td><kbd>H</kbd></td></tr>' +
+      '<tr><td>Command palette</td><td><kbd>Ctrl</kbd><kbd>K</kbd></td></tr>' +
+      '<tr><td>Focus search / palette</td><td><kbd>/</kbd></td></tr>' +
+      '<tr><td>This dialog</td><td><kbd>?</kbd></td></tr>' +
+      '<tr><td>Back / leave</td><td><kbd>Esc</kbd></td></tr>' +
+      '<tr><td>Next blank (practice)</td><td><kbd>Enter</kbd></td></tr>' +
+      '</tbody></table>' +
+      '<p style="margin:14px 0 0">Single-letter shortcuts pause while you are typing in a field.</p>' +
+      '<div class="btnrow" style="margin-top:14px"><button class="btn btn-primary btn-block" data-act="close">Got it</button></div>' +
+      '</div>'
+    );
+    $$('[data-act="close"]', modalRoot).forEach(function (b) {
+      on(b, 'click', function () { closeModal(); });
     });
   }
 
-  function bindLocked(root, params) {
-    on($('#l-extra', root), 'click', function () { startPractice(params.vid, 'extra'); });
+  function focusPrimarySearch() {
+    var cur = current();
+    if (cur.screen === 'add') { var r = $('#ref-search'); if (r) { r.focus(); r.select(); return; } }
+    if (cur.screen === 'verses') { var f = $('#verse-filter'); if (f) { f.focus(); f.select(); return; } }
+    openPalette();
   }
 
-  function bindToday(root) {
-    on($('#skip-all', root), 'click', function () {
-      var t = today();
-      var n = 0;
-      verseList().forEach(function (v) {
-        if (C.dueToday(v, t)) { v.skippedDate = t; n++; }
-      });
-      save();
-      toast(n + ' verse' + (n === 1 ? '' : 's') + ' skipped \u2014 back tomorrow, nothing lost.');
-      render();
-    });
-    on($('#undo-skips', root), 'click', function () {
-      var t = today();
-      verseList().forEach(function (v) { if (v.skippedDate === t) v.skippedDate = null; });
-      save();
-      toast('Skips undone \u2014 everything is due again.');
-      render();
-    });
-  }
+  document.addEventListener('keydown', function (e) {
+    if (e.defaultPrevented) return;
+    var mod = e.ctrlKey || e.metaKey;
+
+    // modal (confirm or static) owns the keyboard while open
+    if (modalOpen) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (modalConfirm) { var r = modalConfirm; closeModal(); r(false); }
+        else closeModal();
+      }
+      return;
+    }
+    if (palOpen) {
+      // palette input handles its own keys; this catches Esc when focus slipped
+      if (e.key === 'Escape') { e.preventDefault(); closePalette(); }
+      return;
+    }
+    if (mod && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); openPalette(); return; }
+
+    var tgt = e.target;
+    var tag = tgt && tgt.tagName ? tgt.tagName.toLowerCase() : '';
+    var typing = tag === 'input' || tag === 'textarea' || tag === 'select' || (tgt && tgt.isContentEditable);
+
+    if (e.key === 'Escape') {
+      if (sideOpen()) { closeSide(); return; }
+      if (isPracticeScreen() && practice) { e.preventDefault(); exitPracticeGuarded(function () { back(); }); return; }
+      if (navIndex > 0) back();
+      return;
+    }
+    if (typing || mod || e.altKey) return;
+    if (e.key === '/') { e.preventDefault(); focusPrimarySearch(); return; }
+    if (e.key === '?') { e.preventDefault(); openShortcuts(); return; }
+    var k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (k === 't') navGo('today');
+    else if (k === 'v') navGo('verses');
+    else if (k === 'a') navGo('add');
+    else if (k === 'b') navGo('browse');
+    else if (k === 's') navGo('settings');
+    else if (k === 'h') navGo('help');
+  });
 
   // ==================================================================
   // reminders (best-effort browser notifications)
@@ -1440,26 +1973,28 @@
     var g = cv.getContext('2d');
     if (!g) return null;
     var r = maskable ? 0 : size * 0.22;
-    // background
+    // background — Vesper indigo
     var grad = g.createLinearGradient(0, 0, size, size);
-    grad.addColorStop(0, '#2b2410');
-    grad.addColorStop(0.55, '#6b4f10');
-    grad.addColorStop(1, '#c98a0a');
+    grad.addColorStop(0, '#262449');
+    grad.addColorStop(0.55, '#4a4383');
+    grad.addColorStop(1, '#6a5a9e');
     g.fillStyle = grad;
     if (maskable) { g.fillRect(0, 0, size, size); }
     else {
       g.beginPath();
       if (g.roundRect) g.roundRect(0, 0, size, size, r);
       else {
-        g.moveTo(r, 0); g.arcTo(size, 0, size, size, r); g.arcTo(size, size, 0, size, r);
-        g.arcTo(0, size, 0, 0, r); g.arcTo(0, 0, size, 0, r);
+        g.moveTo(r, 0); g.arcTo(size, 0, size, size, r);
+        g.arcTo(size, size, 0, size, r);
+        g.arcTo(0, size, 0, size, r);
+        g.arcTo(0, 0, r, 0, r);
       }
       g.closePath(); g.fill();
     }
-    // open-book emblem
+    // open-book emblem with a brass rubric rule
     var s = size / 100;
     var cx = 50 * s, top = (maskable ? 34 : 30) * s, bot = (maskable ? 70 : 74) * s;
-    g.strokeStyle = '#f7ecd2';
+    g.strokeStyle = '#efedfa';
     g.lineWidth = 5.5 * s;
     g.lineJoin = 'round'; g.lineCap = 'round';
     g.beginPath();
@@ -1509,11 +2044,11 @@
         short_name: 'Verses',
         description: 'Memorize Bible verses with gentle daily spaced repetition. BSB & WEB, offline, no account.',
         display: 'standalone',
-        orientation: 'portrait',
+        orientation: 'any',
         start_url: '.',
         scope: '.',
-        background_color: '#12141d',
-        theme_color: '#12141d',
+        background_color: '#14141d',
+        theme_color: '#14141d',
         icons: [
           { src: iconDataUrl(192), sizes: '192x192', type: 'image/png', purpose: 'any' },
           { src: iconDataUrl(512), sizes: '512x512', type: 'image/png', purpose: 'any' },
@@ -1551,6 +2086,7 @@
   // ==================================================================
   function boot() {
     applyTheme();
+    updateStreakChip();
     checkReminder();
     setInterval(checkReminder, 30000);
     try {
@@ -1568,13 +2104,8 @@
       navIndex = 0;
       try { history.replaceState({ vm: 0 }, ''); } catch (e) {}
       render();
-      // welcome buttons
-      var ws = $('#w-start');
-      if (ws) on(ws, 'click', function () { state.settings.firstRun = false; save(); go('home', {}); });
-      var wh = $('#w-help');
-      if (wh) on(wh, 'click', function () { go('help', {}); });
     } else {
-      nav = [{ screen: 'home', params: {} }];
+      nav = [{ screen: 'today', params: {} }];
       navIndex = 0;
       try { history.replaceState({ vm: 0 }, ''); } catch (e) {}
       render();

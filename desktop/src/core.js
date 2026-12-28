@@ -536,6 +536,9 @@ const VMCore = (function () {
       lastBrowseTr: 'bsb',
       lastBrowseBook: 'john',
       lastBrowseChapter: 1,
+      // personalization: streak of consecutive practice days
+      streak: 0,
+      lastPracticeDay: null,
     };
   }
 
@@ -587,8 +590,26 @@ const VMCore = (function () {
       lastBrowseTr: TRANSLATIONS.indexOf(s.lastBrowseTr) >= 0 ? s.lastBrowseTr : d.lastBrowseTr,
       lastBrowseBook: typeof s.lastBrowseBook === 'string' && s.lastBrowseBook ? s.lastBrowseBook : d.lastBrowseBook,
       lastBrowseChapter: clampInt(s.lastBrowseChapter, 1, 150, d.lastBrowseChapter),
+      streak: clampInt(s.streak, 0, 1000000, 0),
+      lastPracticeDay: isDateStr(s.lastPracticeDay) ? s.lastPracticeDay : null,
     };
     return out;
+  }
+
+  /**
+   * Records a practice day for streak tracking (personalization).
+   * Mutates `settings`; returns true when a new day was recorded
+   * (i.e. the streak changed). Same-day repeats are no-ops.
+   */
+  function recordPracticeDay(settings, todayArg) {
+    if (!settings || typeof settings !== 'object') return false;
+    var t = todayArg || todayStr();
+    if (!isDateStr(t)) return false;
+    if (settings.lastPracticeDay === t) return false;
+    var cur = Number.isInteger(settings.streak) && settings.streak >= 0 ? settings.streak : 0;
+    settings.streak = settings.lastPracticeDay === addDays(t, -1) ? cur + 1 : 1;
+    settings.lastPracticeDay = t;
+    return true;
   }
 
   function clampInt(x, lo, hi, fallback) {
@@ -650,6 +671,8 @@ const VMCore = (function () {
     newVerseRecord: newVerseRecord, defaultState: defaultState, defaultSettings: defaultSettings,
     sanitizeVerse: sanitizeVerse, sanitizeSettings: sanitizeSettings,
     loadState: loadState, saveState: saveState,
+    // personalization
+    recordPracticeDay: recordPracticeDay,
   };
 })();
 
