@@ -14,7 +14,7 @@ const ROOT = path.resolve(__dirname, '..');
 const SHOTS = path.join(ROOT, 'tools', 'shots');
 fs.mkdirSync(SHOTS, { recursive: true });
 
-const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const CHROME = process.env.CHROME_PATH || (process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : '/usr/bin/google-chrome');
 
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 

@@ -10,7 +10,7 @@ const os = require('os');
 const ROOT = path.resolve(__dirname, '..');
 const DIST = path.join(ROOT, 'dist');
 const APP = path.join(DIST, 'VerseMemorizer.html');
-const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const CHROME = process.env.CHROME_PATH || (process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : '/usr/bin/google-chrome');
 const PORT = 9338;
 const HTTP_PORT = 9341;
 const sleep = ms => new Promise(r => setTimeout(r, ms));

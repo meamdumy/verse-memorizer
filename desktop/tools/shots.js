@@ -7,7 +7,7 @@ const os = require('os');
 const ROOT = path.resolve(__dirname, '..');
 const APP = path.join(ROOT, 'dist', 'VerseMemorizer.html');
 const OUT = path.join(ROOT, 'tools', 'shots-rebuild');
-const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const CHROME = process.env.CHROME_PATH || (process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : '/usr/bin/google-chrome');
 const PORT = 9337;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 fs.mkdirSync(OUT, { recursive: true });

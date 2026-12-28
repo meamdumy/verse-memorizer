@@ -9,7 +9,7 @@ const ROOT = path.resolve(__dirname, '..');
 const A = path.join(ROOT, 'android');
 const OUT = path.join(A, 'res', 'mipmap-xxxhdpi');
 const ICON = path.join(A, 'icon.html');
-const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const CHROME = process.env.CHROME_PATH || (process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : '/usr/bin/google-chrome');
 const PORT = 9351;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
