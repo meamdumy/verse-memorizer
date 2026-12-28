@@ -642,6 +642,67 @@ section('state save/load round-trip');
   eq(C.dueToday(v, D1), true, 'new record due today');
 }
 
+// ============================================================ streak (personalization)
+section('practice streak');
+{
+  const st = C.defaultState();
+  eq(st.settings.streak, 0, 'fresh state: streak 0');
+  eq(st.settings.lastPracticeDay, null, 'fresh state: no practice day');
+}
+{
+  const s = C.defaultSettings();
+  // first practice day starts a streak of 1
+  eq(C.recordPracticeDay(s, D1), true, 'first practice records');
+  eq(s.streak, 1, 'streak → 1');
+  eq(s.lastPracticeDay, D1, 'practice day recorded');
+  // same day again is a no-op
+  eq(C.recordPracticeDay(s, D1), false, 'same-day repeat is a no-op');
+  eq(s.streak, 1, 'streak unchanged on same day');
+  // next consecutive day extends
+  eq(C.recordPracticeDay(s, D2), true, 'next-day practice records');
+  eq(s.streak, 2, 'streak → 2 on consecutive day');
+  // another consecutive day extends
+  eq(C.recordPracticeDay(s, D3), true, 'later practice records');
+  eq(s.streak, 3, 'streak → 3');
+  // a gap resets to 1
+  eq(C.recordPracticeDay(s, '2026-06-06'), true, 'non-consecutive later day records');
+  eq(s.streak, 1, 'gap resets streak to 1');
+  // consecutive day after a reset rebuilds
+  eq(C.recordPracticeDay(s, '2026-06-07'), true, 'day after reset records');
+  eq(s.streak, 2, 'streak rebuilds to 2');
+  // an older day still records and resets again
+  eq(C.recordPracticeDay(s, D0), true, 'older day still records');
+  eq(s.streak, 1, 'streak resets when jumping backwards');
+  eq(s.lastPracticeDay, D0, 'practice day moved');
+  // omitted date defaults to real today
+  eq(C.recordPracticeDay(s), true, 'omitted date records today');
+  eq(s.lastPracticeDay, C.todayStr(), 'defaults to todayStr');
+  // invalid inputs never throw
+  eq(C.recordPracticeDay(s, 'not-a-date'), false, 'invalid date → false');
+  eq(C.recordPracticeDay(s, 'garbage'), false, 'garbage date → false');
+  eq(C.recordPracticeDay(null, D1), false, 'null settings → false');
+}
+{
+  // streak fields survive a save/load round-trip and sanitize from garbage
+  const store = makeStorage();
+  const st = C.defaultState();
+  st.settings.streak = 12;
+  st.settings.lastPracticeDay = D2;
+  C.saveState(store, st);
+  const loaded = C.loadState(store);
+  eq(loaded.settings.streak, 12, 'streak round-trip');
+  eq(loaded.settings.lastPracticeDay, D2, 'lastPracticeDay round-trip');
+  store.setItem(C.STORAGE_KEY, JSON.stringify({ verses: {}, settings: { streak: -4, lastPracticeDay: 'garbage' } }));
+  const st2 = C.loadState(store);
+  eq(st2.settings.streak, 0, 'negative streak clamps to 0');
+  eq(st2.settings.lastPracticeDay, null, 'garbage practice day → null');
+  // old v1 states without streak fields still load cleanly
+  store.setItem(C.STORAGE_KEY, JSON.stringify({ verses: {}, settings: { theme: 'light', firstRun: false } }));
+  const st3 = C.loadState(store);
+  eq(st3.settings.streak, 0, 'legacy state → streak defaults to 0');
+  eq(st3.settings.theme, 'light', 'legacy state keeps its settings');
+}
+
 // ============================================================ summary
 console.log('\n========================================');
 console.log('PASSED: ' + passed + '   FAILED: ' + failed);

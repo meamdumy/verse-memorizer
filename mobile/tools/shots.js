@@ -71,9 +71,12 @@ async function main() {
           pool:[4,5,6,7,8], used:[0,1,2,3], poolStage:3 },
         "web:rom:8:28": { id:"web:rom:8:28", translation:"web", abbrev:"rom", chapter:8, verse:28,
           addedAt: Date.now()-100000, stage:11, rounds:5, stageDoneDate:y,
+          completed:false, completedAt:null, lastReviewDate:null, skippedDate:null, pool:[], used:[], poolStage:null },
+        "bsb:matt:5:16": { id:"bsb:matt:5:16", translation:"bsb", abbrev:"matt", chapter:5, verse:16,
+          addedAt: Date.now()-50000, stage:3, rounds:0, stageStartDate:window.VMCore.addDays(t,1), stageDoneDate:null,
           completed:false, completedAt:null, lastReviewDate:null, skippedDate:null, pool:[], used:[], poolStage:null }
       },
-      settings: { theme:"light", textSize:"normal", notifEnabled:true, notifHour:7, notifMin:0, lastNotifiedDate:null, firstRun:false }
+      settings: { theme:"light", textSize:"normal", notifEnabled:true, notifHour:7, notifMin:0, lastNotifiedDate:null, firstRun:false, streak:12, lastPracticeDay:t }
     };
     localStorage.setItem("vm_state_v1", JSON.stringify(s));
   })()`);
@@ -82,12 +85,18 @@ async function main() {
 
   // 2. home (light) — romans should lazily advance to completed
   await shot('home-light');
-  // 3. today (light)
+  // 3. today (light) — due list + streak card + resting section
   await ev('document.querySelector(\'[data-go="today"]\').click()');
   await sleep(400);
   await shot('today-light');
+  // 3b. locked screen with the Tomorrow panel (light)
+  await ev(`document.querySelector("#dash-resting .ventry[data-vid='bsb:matt:5:16']").click()`);
+  await sleep(450);
+  await shot('locked-light');
+  await ev('document.querySelector(\'#bottombar [data-tab="today"]\').click()');
+  await sleep(500);
   // 4. practice (light) — open psalm, fill one blank
-  await ev(`document.querySelectorAll(".ventry")[1].click()`);
+  await ev(`document.querySelector('#dash-due .ventry[data-vid="bsb:ps:23:1"]').click()`);
   await sleep(500);
   await ev(`(function(){
     var blanks = document.querySelectorAll("input.blank");
@@ -134,9 +143,23 @@ async function main() {
   await sleep(2500);
   await ev('document.querySelector(\'[data-go="today"]\').click()');
   await sleep(400);
-  await ev('document.querySelectorAll(".ventry")[0].click()');
+  await ev('document.querySelector("#dash-due .ventry").click()');
   await sleep(600);
   await shot('practice-dark');
+
+  // 9. AMOLED home + today
+  await ev('history.back()');
+  await sleep(400);
+  await ev('document.querySelector("#nav-settings").click()');
+  await sleep(400);
+  await ev('document.querySelector(\'[data-theme-opt="amoled"]\').click()');
+  await sleep(500);
+  await ev('document.querySelector(\'#bottombar [data-tab="home"]\').click()');
+  await sleep(500);
+  await shot('home-amoled');
+  await ev('document.querySelector(\'#bottombar [data-tab="today"]\').click()');
+  await sleep(500);
+  await shot('today-amoled');
 
   ws.close(); chrome.kill();
   console.log('done —', OUT);

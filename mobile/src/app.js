@@ -83,10 +83,22 @@
 
   // ------------------------------------------------------------------ modal
   var modalOpen = null;
+  var modalCloseT = null; // pending exit-animation timer
   function closeModal() {
-    modalRoot.classList.remove('open');
-    modalRoot.innerHTML = '';
+    if (modalCloseT) { clearTimeout(modalCloseT); modalCloseT = null; }
     modalOpen = null;
+    if (!modalRoot.classList.contains('open')) {
+      modalRoot.classList.remove('closing');
+      modalRoot.innerHTML = '';
+      return;
+    }
+    // play the exit animation (a bottom sheet on phones), then tear down
+    modalRoot.classList.add('closing');
+    modalCloseT = setTimeout(function () {
+      modalCloseT = null;
+      modalRoot.classList.remove('open', 'closing');
+      modalRoot.innerHTML = '';
+    }, 210);
   }
   function confirmDialog(opts) {
     return new Promise(function (resolve) {
@@ -99,6 +111,7 @@
         '<button class="btn btn-solid" data-act="cancel">' + esc(opts.cancel || 'Cancel') + '</button>' +
         '<button class="btn ' + (opts.danger ? 'btn-danger' : 'btn-primary') + '" data-act="ok">' + esc(opts.confirm || 'Confirm') + '</button>' +
         '</div></div>';
+      modalRoot.classList.remove('closing');
       modalRoot.classList.add('open');
       modalOpen = true;
       var okBtn = $('[data-act="ok"]', modalRoot);
@@ -467,15 +480,24 @@
 
   function systemDark() { return !!(mqlDark && mqlDark.matches); }
 
+  var themeFadeT = null;
   function applyTheme() {
     var mode = state.settings.theme;
     var resolved = mode === 'amoled' ? 'amoled'
       : (mode === 'dark' || (mode === 'system' && systemDark())) ? 'dark'
       : 'light';
-    document.documentElement.setAttribute('data-theme', resolved);
+    var root = document.documentElement;
+    var prev = root.getAttribute('data-theme');
+    root.setAttribute('data-theme', resolved);
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', resolved === 'amoled' ? '#000000' : resolved === 'dark' ? '#12141d' : '#f4efe4');
-    document.documentElement.setAttribute('data-textsize', state.settings.textSize || 'normal');
+    if (meta) meta.setAttribute('content', resolved === 'amoled' ? '#000000' : resolved === 'dark' ? '#14141d' : '#f2f1ee');
+    root.setAttribute('data-textsize', state.settings.textSize || 'normal');
+    // crossfade colours when the theme actually flips (skip on boot / reduced motion)
+    if (prev && prev !== resolved && !reducedMotion()) {
+      root.classList.add('theming');
+      if (themeFadeT) clearTimeout(themeFadeT);
+      themeFadeT = setTimeout(function () { themeFadeT = null; root.classList.remove('theming'); }, 340);
+    }
   }
 
   if (mqlDark) {
@@ -635,8 +657,10 @@
       : 'Nothing saved yet \u2014 add your first verse';
 
     return '<div class="screen">' + topBar('') +
+      '<div class="dateline">' + esc(dateLine()) + '</div>' +
       '<h1 class="screen-title" id="screen-heading" tabindex="-1">Welcome back</h1>' +
       '<p class="screen-sub">A little every day \u2014 that\u2019s how scripture stays with you.</p>' +
+      streakCardHTML() +
       '<div class="tiles">' +
       tile('today', ICON.flame, 'Today\u2019s practice', todaySub, todayHot, todayCount, true) +
       tile('verses', ICON.list, 'My verses', mySub, false, vs.length ? String(vs.length) : '') +
@@ -655,6 +679,39 @@
       '</button>';
   }
 
+  // Greeting + full date — anchors the app in the user's actual day.
+  function dateLine() {
+    var d = new Date();
+    var greet = d.getHours() < 12 ? 'Good morning' : (d.getHours() < 18 ? 'Good afternoon' : 'Good evening');
+    var ds;
+    try {
+      ds = d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+    } catch (e) { ds = today(); }
+    return greet + ' \u00B7 ' + ds;
+  }
+
+  // Personalization card: streak length + distance to the next milestone.
+  // The pop animation plays only when the streak actually changes during a
+  // session — never on a plain re-render (that would fire on every tab switch).
+  var lastStreakSeen = null;
+  function streakCardHTML() {
+    var n = state.settings.streak || 0;
+    var pop = (lastStreakSeen !== null && n > 0 && n !== lastStreakSeen);
+    lastStreakSeen = n;
+    var milestone = n === 0 ? null : (n < 7 ? 7 : n < 30 ? 30 : n < 100 ? 100 : 365);
+    var sub = n > 0
+      ? (milestone
+        ? (milestone - n) + ' more day' + (milestone - n === 1 ? '' : 's') + ' to your ' + milestone + '-day milestone.'
+        : 'Extraordinary rhythm \u2014 keep going.')
+      : 'Finish any practice today to begin a streak. Consistency beats intensity.';
+    return '<div class="card streakcard' + (n > 0 ? ' active' : '') + (pop ? ' pop' : '') + '">' +
+      '<span class="sic" aria-hidden="true">' + ICON.flame + '</span>' +
+      '<span style="min-width:0">' +
+      '<span class="sn">' + (n > 0 ? n + '<small> day' + (n === 1 ? '' : 's') + '</small>' : '0<small> days</small>') + '</span>' +
+      '<span class="ss">' + esc(sub) + '</span>' +
+      '</span></div>';
+  }
+
   // ==================================================================
   // SCREEN: today's practice
   // ==================================================================
@@ -664,23 +721,34 @@
     var vs = verseList();
     var due = vs.filter(function (v) { return C.dueToday(v, t); });
     var skipped = vs.filter(function (v) { return v.skippedDate === t; });
+    var resting = vs.filter(function (v) { return !C.dueToday(v, t); });
 
-    var body;
+    var restingHTML = resting.length
+      ? '<div class="section-label">Resting today \u2014 ' + resting.length + ' verse' + (resting.length === 1 ? '' : 's') + '</div>' +
+        '<p class="screen-sub">Spaced repetition at work \u2014 these come due on their own schedule. Tap any to peek.</p>' +
+        '<div id="dash-resting">' + resting.map(function (v) { return ventryHTML(v); }).join('') + '</div>'
+      : '';
+
+    var body = streakCardHTML();
     if (!vs.length) {
-      body = emptyState(ICON.book, 'No verses yet', 'Add a verse from the full Bible (BSB or WEB) and Day 1 starts today.',
+      body += emptyState(ICON.book, 'No verses yet', 'Add a verse from the full Bible (BSB or WEB) and Day 1 starts today.',
         '<button class="btn btn-primary" data-go="add">' + ICON.plus + 'Add your first verse</button>');
     } else if (due.length) {
-      body = '<p class="screen-sub">' + due.length + ' verse' + (due.length === 1 ? '' : 's') + ' due today. One stage per day \u2014 finishing early means done for today.</p>' +
-        due.map(function (v) { return ventryHTML(v); }).join('') +
-        '<div class="btnrow" style="margin-top:14px"><button class="btn btn-outline btn-block" id="skip-all">' + ICON.skip + 'Skip today (all)</button></div>';
+      body += '<div class="section-label" style="margin-top:2px">Due today \u2014 ' + due.length + ' verse' + (due.length === 1 ? '' : 's') + '</div>' +
+        '<p class="screen-sub">One stage per day \u2014 finishing early means done for today.</p>' +
+        '<div id="dash-due">' + due.map(function (v) { return ventryHTML(v); }).join('') + '</div>' +
+        '<div class="btnrow" style="margin-top:14px"><button class="btn btn-outline btn-block" id="skip-all">' + ICON.skip + 'Skip today (all)</button></div>' +
+        restingHTML;
     } else if (skipped.length) {
-      body = '<div class="celebrate"><div class="big">\uD83D\uDD16</div><h2>Day skipped \u2014 nothing is lost</h2>' +
+      body += '<div class="celebrate"><div class="big">\uD83D\uDD16</div><h2>Day skipped \u2014 nothing is lost</h2>' +
         '<p>Resume tomorrow at the same stage. ' + skipped.length + ' verse' + (skipped.length === 1 ? '' : 's') + ' marked as skipped today.</p>' +
-        '<button class="btn btn-primary" id="undo-skips">' + ICON.undo + 'Undo skip</button></div>';
+        '<button class="btn btn-primary" id="undo-skips">' + ICON.undo + 'Undo skip</button></div>' +
+        restingHTML;
     } else {
-      body = '<div class="celebrate"><div class="big">\uD83C\uDF89</div><h2>All done for today!</h2>' +
+      body += '<div class="celebrate"><div class="big">\uD83C\uDF89</div><h2>All done for today!</h2>' +
         '<p>Every verse has been practiced. Sleep helps memory stick \u2014 come back tomorrow.</p>' +
-        '<button class="btn btn-solid" data-go="home">Back home</button></div>';
+        '<button class="btn btn-solid" data-go="home">Back home</button></div>' +
+        restingHTML;
     }
 
     return '<div class="screen">' + topBar('') +
@@ -776,12 +844,19 @@
       '<p class="screen-sub">' + esc(C.statusLabel(v, t)) + '</p>' +
       '<div class="card locked-card">' +
       '<div class="reason">' + ICON.info + ' ' + esc(reason) + '</div>' +
-      '<div class="scripture">' + esc(text) + '</div>' +
+      '<div class="scripture"><span class="ref-tag">' + esc(C.refLabel(v.translation, v.abbrev, v.chapter, v.verse)) + '</span>' + esc(text) + '</div>' +
       '<div class="btnrow" style="margin-top:18px">' +
       '<button class="btn btn-outline btn-block" id="l-extra">' + ICON.spark + 'Extra practice (optional)</button>' +
       '</div>' +
       '<p class="form-note">Extra practice never counts toward today\u2019s stage \u2014 it\u2019s just a bonus rep.</p>' +
-      '</div></div>';
+      '</div>' +
+      (!v.completed
+        ? '<div class="card tight" style="margin-top:14px">' +
+          '<div class="section-label" style="margin:0 0 8px">Tomorrow</div>' +
+          '<p class="form-note" style="margin:0">Stage ' + (v.stage + 1) + ' \u2014 ' + C.stageHiddenPct(v.stage + 1) + '% of words hidden, in 5 short rounds. Your progress, streak and everything else stay exactly as they are.</p>' +
+          '</div>'
+        : '') +
+      '</div>';
   };
 
   // ==================================================================
@@ -966,6 +1041,7 @@
     v.rounds += 1;
     if (v.rounds >= C.ROUNDS_PER_STAGE) v.stageDoneDate = t;
     p.roundDone = true;
+    recordStreak();
     save();
 
     var msg, btns;
@@ -986,7 +1062,7 @@
       btns = '<button class="btn btn-primary" data-act="next-round">Next round \u203A</button>' +
         '<button class="btn btn-solid" data-act="done-today">Done for now</button>';
     }
-    p.message = msg;
+    p.message = msg + streakLine();
     p.messageButtons = btns;
     refreshPractice();
   }
@@ -997,8 +1073,9 @@
     if (!v) return;
     v.lastReviewDate = today();
     p.roundDone = true;
+    recordStreak();
     save();
-    p.message = '<strong>Review complete for today!</strong> See you tomorrow.' + (p.shownAnswers ? ' (answers were shown)' : '');
+    p.message = '<strong>Review complete for today!</strong> See you tomorrow.' + (p.shownAnswers ? ' (answers were shown)' : '') + streakLine();
     p.messageButtons = '<button class="btn btn-primary" data-act="done-today">' + ICON.check + 'Done</button>' +
       '<button class="btn btn-outline" data-act="review-again">Review again anyway</button>';
     refreshPractice();
@@ -1007,10 +1084,24 @@
   function completeExtra() {
     var p = practice;
     p.roundDone = true;
-    p.message = '<strong>Extra round complete!</strong> It doesn\u2019t count toward today\u2019s stage \u2014 nice reps though.';
+    recordStreak();
+    save();
+    p.message = '<strong>Extra round complete!</strong> It doesn\u2019t count toward today\u2019s stage \u2014 nice reps though.' + streakLine();
     p.messageButtons = '<button class="btn btn-primary" data-act="another-round">' + ICON.undo + 'Another round</button>' +
       '<button class="btn btn-solid" data-act="done-today">Done</button>';
     refreshPractice();
+  }
+
+  // Personalization: a practice day is any completed round, review, extra rep
+  // or Day-1 confirmation. Consecutive days build the streak; a gap resets it.
+  function recordStreak() {
+    var rec = C.recordPracticeDay(state.settings, today());
+    if (rec) save();
+    return rec;
+  }
+  function streakLine() {
+    var n = state.settings.streak || 0;
+    return n > 0 ? ' <span style="opacity:.75">Streak: ' + n + ' day' + (n === 1 ? '' : 's') + '.</span>' : '';
   }
 
   function nextRound() {
@@ -1101,6 +1192,7 @@
       v.rounds = 0;
       v.stageStartDate = C.tomorrow(t);
       v.stageDoneDate = null;
+      recordStreak();
       save();
       practice = null;
       toast('Day 1 complete \u2014 Stage 2 (10% hidden) unlocks tomorrow.');

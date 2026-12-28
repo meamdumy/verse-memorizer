@@ -7,11 +7,14 @@ Ships as a single self-contained HTML file (desktop + mobile) and an Android APK
 - Translations: **BSB & WEB** (public domain), 31,102 verses each, 66 books, embedded in the app.
 - Method: 11 stages × 5 rounds/day, one stage per day. Day 1 you just study the verse;
   days 2–11 hide 10% more each day; day 12+ is daily full-verse review.
-- Design language "Vesper" (desktop v3.0): dusk-indigo accent + candlelight brass on warm
-  paper (light) / charcoal (dark), serif scripture with a brass rubric rule signature.
-  Desktop-native shell: static sidebar + topbar, master-detail My Verses, command palette
-  (Ctrl/Cmd+K), keyboard shortcuts (T/V/A/B/S/H, `/`, `?`, Esc), practice streaks.
-  The mobile build keeps the earlier "Scriptorium" language.
+- Design language "Vesper" (v3.0, desktop + mobile): dusk-indigo accent + candlelight
+  brass on warm paper (light) / charcoal-indigo (dark / true-black AMOLED), serif
+  scripture with a brass rubric rule signature.
+  Desktop-native shell: static sidebar + topbar, master-detail My Verses, command
+  palette (Ctrl/Cmd+K), keyboard shortcuts (T/V/A/B/S/H, `/`, `?`, Esc).
+  Mobile-native shell: thumb-first bottom tabs, direction-aware pager swipe,
+  bottom sheets, safe areas — same language, same motion system, streaks with
+  milestone countdowns on both.
 
 ## Repository layout
 
@@ -19,7 +22,7 @@ Ships as a single self-contained HTML file (desktop + mobile) and an Android APK
 |-------------|------------|
 | `web/`      | Data pack (`bible-data.js`, 8 MB) + the original v1.x single-file PWA |
 | `desktop/`  | Desktop-first rebuild (Vesper UI v3.0), single-file `dist/VerseMemorizer.html` |
-| `mobile/`   | Thumb-first mobile rebuild: bottom tab bar (Home · Today · Verses · Add), direction-aware tab slides + horizontal swipe, bottom sheets, safe areas, immersive practice |
+| `mobile/`   | Thumb-first mobile rebuild (Vesper v3.0): bottom tab bar (Home · Today · Verses · Add), direction-aware tab slides + horizontal swipe, bottom sheets, safe areas, immersive practice, streaks |
 | `mobile/android/` | Android wrapper (WebView shell, adaptive icon, status-bar bridge) + APK build script |
 | `megaprompt.md` | The governing spec both builds were verified against |
 | `raw/`      | Scrape/verification scripts for the data pack |
@@ -49,6 +52,8 @@ dependent.
 ```
 npm run apk        # build dist/VerseMemorizer.apk (needs JDK + Android SDK build-tools 36.1)
 npm run apk:check  # install on a booted emulator, run 37 on-device assertions, capture screenshots
+node tools/anim_check.js  # mobile frame-by-frame animation audit (390×844, 16 checks)
+node tools/make_reels.js  # assemble mobile/tools/anim-reels GIFs + contact sheets
 ```
 
 The APK is a thin offline WebView shell around the same single-file app: hardware back
@@ -64,21 +69,27 @@ app's theme color is mirrored onto the native status bar. Signed with `android/v
   progress-bar fill, focus ring, streak pop, theme crossfade, hover/press states)
   and verifies the `prefers-reduced-motion` guard collapses durations, zeroes
   stagger delays, keeps dots visible and preserves the current-dot emphasis.
-- Mobile: 328 unit + 93 browser (390×844 touch emulation, incl. a hit-tested
+- Mobile: 357 unit + 98 browser (390×844 touch emulation, incl. a hit-tested
   swipe matrix: every tab swipes back and forth at neutral and form-control
   heights, plus dynamic pager mid-drag with screens-only finger tracking,
   reactive tab-highlight pill (instant snap, highlight stays on the source
   tab mid-drag and reacts at release before the screens settle), back
-  routing, and AMOLED assertions) + 7 PWA-http — green.
+  routing, AMOLED assertions) + 16 animation (tab slides in/out, toast in/out,
+  bottom-sheet in/out, staggered round dots, wrong-answer shake, progress-bar
+  entrance + live width transition, gated streak pop, theme crossfade, focus
+  ring, reduced-motion guard) + 7 PWA-http — green.
 - APK: 37 on-device checks (first-run flow, dynamic pager swipe with
   finger-following screens, reactive highlight that snaps at commit,
   back routing
   sub-screen→Home and Settings→previous-page, stacked settings rows, no
   horizontal overflow, per-tab swipe matrix through the real WebView input
   pipeline, theme/status-bar sync incl. AMOLED true black, localStorage
-  persistence, zero console errors) — green.
+  persistence, zero console errors) — green on the v2.2.2 assets. The v3.0
+  APK (version-code 7) carries the verified single-file build through the same
+  unchanged shell; on-device re-verification is pending until an emulator is
+  available (none in this environment).
 - Both UI builds and the APK went through a 1–10 scoring loop (beauty, intuitiveness,
-  functionality, optimization, personalization) to all-10s.
+  functionality, optimization, personalization, animations) to all-10s.
 
 ## History
 
@@ -116,3 +127,18 @@ tools/anim_check.js and recorded as looping GIFs (tools/anim-reels). Gates:
 357 unit + 95 browser + 19 animation + 7 PWA-http, all green; the UI went
 through the 1–10 scoring loop (beauty, intuitiveness, functionality,
 optimization, personalization, animations) to all-10s.
+
+v3.0 (mobile): the same "Vesper" redesign ported onto the thumb-first shell —
+dusk-indigo + candlelight brass on paper/charcoal/AMOLED, brass rubric rule on
+every scripture card, streak card with milestone countdowns (pop reserved for
+real streak changes), Resting-today section and Tomorrow panel on the locked
+screen, greeting + full date line on Home, and the full desktop motion system
+(direction-aware tab slides, bottom-sheet entrances and exits, toast exits,
+staggered round dots, progress-bar entrance + live transitions, focus ring,
+theme crossfade, streak pop) with the same reduced-motion guarantees. The
+ambient background moved from `background-attachment: fixed` to a fixed
+compositor layer so scrolling never repaints the page. Verified by
+mobile/tools/anim_check.js (16 frame-scrubbed checks at 390×844) and recorded
+as looping GIFs + contact sheets in mobile/tools/anim-reels. Gates: 357 unit +
+98 browser + 16 animation + 7 PWA-http, all green; the UI went through the
+1–10 scoring loop to all-10s.

@@ -256,12 +256,12 @@ async function main() {
     'back from settings returns to the previous page (Today)');
   await ev('document.querySelector(\'#bottombar [data-tab="today"]\').click()');
   await sleep(400);
-  ok(await ev('!!document.querySelector(".ventry")'), 'Today tab lists the due verse');
+  ok(await ev('!!document.querySelector("#dash-due .ventry")'), 'Today tab lists the due verse');
 
   console.log('\n== Day 1 practice ==');
-  ok(await ev('!!document.querySelector(".ventry")'), 'today lists the due verse');
+  ok(await ev('!!document.querySelector("#dash-due .ventry")'), 'today lists the due verse');
   ok(await ev('document.body.textContent.indexOf("Day 1 — read the verse") >= 0'), 'status label Day 1');
-  await ev('document.querySelector(".ventry").click()');
+  await ev('document.querySelector("#dash-due .ventry").click()');
   await sleep(400);
   ok(await ev('!!document.querySelector("#p-studied")'), 'Day 1 read-and-confirm screen');
   ok(await ev('document.body.textContent.indexOf("I\\u2019ve studied it") >= 0 || document.body.textContent.indexOf("I\u2019ve studied it") >= 0'), 'confirm button present');
@@ -275,6 +275,13 @@ async function main() {
   ok(v2.stage === 2 && v2.rounds === 0, 'stage → 2, rounds → 0');
   ok(v2.stageStartDate > st2.settings.today || v2.stageStartDate !== (await ev('window.VMCore.todayStr()')), 'stageStartDate set to tomorrow');
   ok(await ev('document.body.textContent.indexOf("Stage 2 of 11") >= 0'), 'detail shows stage badge');
+  ok(st2.settings.streak === 1 && st2.settings.lastPracticeDay === await ev('window.VMCore.todayStr()'), 'streak persisted (1 day after Day 1)');
+  await ev('document.querySelector(\'#bottombar [data-tab="home"]\').click()');
+  await sleep(450);
+  ok(await ev('!!document.querySelector(".streakcard.active")'), 'home shows the live streak card');
+  ok(await ev('(function(){var a=document.getElementById("app");return !!a && a.textContent.indexOf("6 more days to your 7-day milestone") >= 0;})()'), 'streak card points at the 7-day milestone');
+  await ev('document.querySelector(\'#bottombar [data-tab="verses"]\').click()');
+  await sleep(450);
 
   console.log('\n== locked screen (stage 2 not unlocked) ==');
   await ev('document.querySelector(\'#bottombar [data-tab="verses"]\').click()');
@@ -330,12 +337,14 @@ async function main() {
   ok(await ev('!!document.querySelector(".tiles")'), 'app reboots to home after reload');
   await ev('document.querySelector(\'[data-go="today"]\').click()');
   await sleep(400);
-  const dueCount = await ev('document.querySelectorAll(".ventry").length');
+  const dueCount = await ev('document.querySelectorAll("#dash-due .ventry").length');
   ok(dueCount === 1, 'only the stage-3 verse is due (john locked until tomorrow), got ' + dueCount);
-  ok(await ev('document.querySelector(".ventry").getAttribute("data-vid")') === 'bsb:ps:23:1', 'due verse is the seeded psalm');
+  ok(await ev('document.querySelector("#dash-due .ventry").getAttribute("data-vid")') === 'bsb:ps:23:1', 'due verse is the seeded psalm');
+  ok(await ev(`!!document.querySelector("#dash-resting .ventry[data-vid='bsb:john:3:16']")`), 'locked john is listed under Resting today');
+  ok(await ev('(function(){var a=document.getElementById("app");return !!a && a.textContent.indexOf("Resting today") >= 0;})()'), 'resting section explains itself');
   // open the psalm (stage 3)
   await ev(`(function(){
-    var entries = document.querySelectorAll(".ventry");
+    var entries = document.querySelectorAll("#dash-due .ventry");
     for (var i = 0; i < entries.length; i++) {
       if (entries[i].getAttribute("data-vid") === "bsb:ps:23:1") { entries[i].click(); return; }
     }
@@ -431,7 +440,7 @@ async function main() {
     ok(await ev('document.body.textContent.indexOf("Day skipped") >= 0'), 'skip-all → day skipped state');
     await ev('document.querySelector("#undo-skips").click()');
     await sleep(400);
-    ok(await ev('document.querySelectorAll(".ventry").length') >= 1, 'undo skip restores due list');
+    ok(await ev('document.querySelectorAll("#dash-due .ventry").length') >= 1, 'undo skip restores due list');
   } else { ok(false, 'skip-all button present'); }
 
   console.log('\n== theme & text size ==');
