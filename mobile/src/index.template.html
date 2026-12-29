@@ -813,6 +813,11 @@ html[data-theme="dark"] #bottombar, html[data-theme="amoled"] #bottombar{ box-sh
    Absent this class every write stays raw — mid-drag the highlight is the
    state and never trails the finger. */
 #bottombar.gliding .tabglide{ transition: transform .28s var(--ease); }
+/* Pushed pages (settings, help, verse detail): the tab bar steps out of
+   the way — lit pill hidden, per-tab tint zeroed — so the pill never
+   claims a tab the page isn't part of. */
+body.pushed #bottombar .bbtn{ --hl: 0 !important; color: var(--ink-3) !important; }
+body.pushed #bottombar .tabglide{ visibility: hidden; }
 #bottombar.gliding .bbtn{ transition: --hl .28s var(--ease), background .15s, transform .12s var(--ease); }
 @media (max-width: 640px){
   /* dialogs become bottom sheets — thumb-friendly, one-handed */

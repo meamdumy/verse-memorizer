@@ -569,6 +569,9 @@
   function render() {
     var cur = current();
     if (cur.screen === 'browse') cur.screen = 'add'; // merged tab (v2.1)
+    // Pushed pages sit above the tab bar: the bar must not claim a tab
+    // that isn't there (CSS dims the tints and hides the lit pill).
+    document.body.classList.toggle('pushed', navIndex > 0);
     applyTheme();
     appRoot.innerHTML = screenHTML(cur.screen, cur.params);
     var root = appRoot;

@@ -813,6 +813,11 @@ html[data-theme="dark"] #bottombar, html[data-theme="amoled"] #bottombar{ box-sh
    Absent this class every write stays raw — mid-drag the highlight is the
    state and never trails the finger. */
 #bottombar.gliding .tabglide{ transition: transform .28s var(--ease); }
+/* Pushed pages (settings, help, verse detail): the tab bar steps out of
+   the way — lit pill hidden, per-tab tint zeroed — so the pill never
+   claims a tab the page isn't part of. */
+body.pushed #bottombar .bbtn{ --hl: 0 !important; color: var(--ink-3) !important; }
+body.pushed #bottombar .tabglide{ visibility: hidden; }
 #bottombar.gliding .bbtn{ transition: --hl .28s var(--ease), background .15s, transform .12s var(--ease); }
 @media (max-width: 640px){
   /* dialogs become bottom sheets — thumb-friendly, one-handed */
@@ -2186,6 +2191,9 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
   function render() {
     var cur = current();
     if (cur.screen === 'browse') cur.screen = 'add'; // merged tab (v2.1)
+    // Pushed pages sit above the tab bar: the bar must not claim a tab
+    // that isn't there (CSS dims the tints and hides the lit pill).
+    document.body.classList.toggle('pushed', navIndex > 0);
     applyTheme();
     appRoot.innerHTML = screenHTML(cur.screen, cur.params);
     var root = appRoot;
