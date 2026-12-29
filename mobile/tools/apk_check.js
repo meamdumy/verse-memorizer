@@ -5,10 +5,20 @@
  *  * asserts real flows over CDP into the WebView (same selectors as the browser smoke)
  *  * captures real device screenshots (status bar included) via `adb exec-out screencap`
  * Usage: node tools/apk_check.js   (emulator must already be booted)
+ *
+ * Self-healing: a memory-pressured host can lose the guest mid-suite (the
+ * guest's RAM is right at the edge for an 8 MB page + WebView, and the LMK
+ * takes the app down; a frozen guest is as good as dead). Any mid-suite
+ * device/app death — socket close, CDP timeout, failed handshake, no boot —
+ * revives the emulator from scratch (ANDROID_HOME/emulator, AVD
+ * $VM_AVD||vmtest, $VM_EMU_GPU||swiftshader_indirect, $VM_EMU_MEM||2048 MB
+ * guest RAM) and re-runs the deterministic suite (install -r + pm clear),
+ * up to three attempts.
  */
-const { spawnSync } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 
 const ROOT = path.resolve(__dirname, '..');
 const OUT = path.join(ROOT, 'tools', 'shots-apk');
@@ -17,6 +27,7 @@ const APK = path.join(ROOT, 'dist', 'VerseMemorizer.apk');
 const PORT = 9355;
 
 let passed = 0, failed = 0;
+function resetTally() { passed = 0; failed = 0; }
 function ok(cond, label) {
   if (cond) { passed++; console.log('  ok  ' + label); }
   else { failed++; console.log('  FAIL ' + label); }
@@ -31,8 +42,9 @@ function adbBin(...args) {
   return r.stdout;
 }
 
-async function main() {
+async function runSuite() {
   fs.mkdirSync(OUT, { recursive: true });
+  resetTally();
 
   console.log('== emulator ==');
   adbText('wait-for-device');
@@ -42,11 +54,14 @@ async function main() {
     await sleep(3000);
   }
   ok(booted, 'emulator booted');
-  if (!booted) { console.log('APK check — ABORT (no boot)'); process.exit(1); }
+  if (!booted) throw new Error('emulator did not boot');
 
   console.log('== install & launch ==');
   const inst = adbText('install', '-r', APK);
   ok(/success/i.test(inst), 'apk installed (' + (inst.match(/success.*$/im) || ['?'])[0].slice(0, 40) + ')');
+  // Tripwire against a stale install: the artifact under test must be v4.0
+  const pkgInfo = adbText('shell', 'dumpsys', 'package', PKG);
+  ok(/versionCode=9\b/.test(pkgInfo) && /versionName=4\.0\.0/.test(pkgInfo), 'installed APK identity is v4.0 (versionCode 9 / versionName 4.0.0)');
   // wipe WebView storage so every run is a deterministic first run
   adbText('shell', 'pm', 'clear', PKG);
   adbText('shell', 'am', 'start', '-n', PKG + '/.MainActivity');
@@ -55,34 +70,58 @@ async function main() {
   let pid = '';
   for (let i = 0; i < 20 && !pid; i++) { pid = adbText('shell', 'pidof', PKG).trim(); if (!pid) await sleep(1000); }
   ok(!!pid, 'app process running');
-  adbText('forward', 'tcp:' + PORT, 'localabstract:webview_devtools_remote_' + pid);
 
-  let target = null;
-  for (let i = 0; i < 40 && !target; i++) {
-    try {
-      const t = await (await fetch('http://127.0.0.1:' + PORT + '/json')).json();
-      target = t.find(x => x.type === 'page');
-    } catch (e) {}
-    await sleep(500);
+  // The devtools handshake can flake under emulator load (a starved renderer
+  // accepts /json but drops the websocket upgrade). Re-forward against a fresh
+  // pid and retry the whole connection before giving up.
+  let target = null, ws = null;
+  for (let attempt = 0; attempt < 4 && !ws; attempt++) {
+    const freshPid = adbText('shell', 'pidof', PKG).trim();
+    if (freshPid) pid = freshPid;
+    adbText('forward', 'tcp:' + PORT, 'localabstract:webview_devtools_remote_' + pid);
+    target = null;
+    for (let i = 0; i < 40 && !target; i++) {
+      try {
+        const t = await (await fetch('http://127.0.0.1:' + PORT + '/json')).json();
+        target = t.find(x => x.type === 'page');
+      } catch (e) {}
+      await sleep(500);
+    }
+    if (!target) { await sleep(1500); continue; }
+    ws = await new Promise(resolve => {
+      const w = new WebSocket(target.webSocketDebuggerUrl);
+      let settled = false;
+      const fin = v => { if (!settled) { settled = true; resolve(v); } };
+      w.addEventListener('open', () => fin(w));
+      w.addEventListener('close', () => fin(null));
+      w.addEventListener('error', () => { /* the close event follows */ });
+      setTimeout(() => fin(null), 8000);
+    });
+    if (!ws) await sleep(1500);
   }
   ok(!!target, 'webview devtools reachable');
-  if (!target) process.exit(1);
+  if (!ws) throw new Error('devtools websocket did not establish');
 
-  const ws = new WebSocket(target.webSocketDebuggerUrl);
   let id = 0; const pending = new Map();
   // A dead device must fail loudly, not exit 0 with an empty event loop:
-  // pending ws promises never settle once the socket closes. The root-exit
-  // test finishes the app on purpose — after that the close is expected.
-  let appExited = false;
+  // pending ws promises never settle once the socket closes. Every pending
+  // promise is rejected so the suite aborts at its next await and the
+  // supervisor below can revive the device. The root-exit test finishes the
+  // app on purpose — after that the close is expected.
+  let appExited = false, suiteDone = false, closeLogged = false;
   ws.addEventListener('close', function () {
-    if (appExited) { console.log('  (devtools closed after the intentional app exit)'); return; }
-    console.log('  FAIL devtools connection closed mid-suite (device or app died)');
-    process.exit(1);
+    if (closeLogged) return;
+    if (appExited) { closeLogged = true; console.log('  (devtools closed after the intentional app exit)'); return; }
+    if (suiteDone) { closeLogged = true; return; }
+    closeLogged = true;
+    const err = new Error('devtools connection closed mid-suite (device or app died)');
+    for (const entry of pending.values()) entry.rej(err);
+    pending.clear();
   });
   const consoleErrors = [];
   ws.addEventListener('message', ev => {
     const m = JSON.parse(ev.data);
-    if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); return; }
+    if (m.id && pending.has(m.id)) { const e = pending.get(m.id); pending.delete(m.id); e.res(m); return; }
     if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') {
       consoleErrors.push((m.params.args || []).map(a => a.value || a.description || '').join(' '));
     }
@@ -90,13 +129,24 @@ async function main() {
       consoleErrors.push(m.params.exceptionDetails.exception ? (m.params.exceptionDetails.exception.description || 'exception') : 'exception');
     }
   });
-  const send = (method, params) => new Promise(res => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params: params || {} })); });
+  // A 45s ceiling per CDP round-trip: on a frozen-but-connected guest the
+  // suite would otherwise hang forever instead of failing into the revival.
+  const send = (method, params) => new Promise((res, rej) => {
+    const i = ++id;
+    const t = setTimeout(() => { if (pending.has(i)) { pending.delete(i); rej(new Error('cdp send timeout: ' + method)); } }, 45000);
+    pending.set(i, { res: m => { clearTimeout(t); res(m); }, rej: e => { clearTimeout(t); rej(e); } });
+    try { ws.send(JSON.stringify({ id: i, method, params: params || {} })); }
+    catch (e) { // socket already closed — report it as a device death, not an InvalidStateError
+      pending.delete(i); rej(new Error('devtools connection closed mid-suite (device or app died)'));
+    }
+  });
   const ev = async e => {
     const r = await send('Runtime.evaluate', { expression: e, returnByValue: true });
     if (r.result && r.result.exceptionDetails) return 'EXC: ' + (r.result.exceptionDetails.exception ? (r.result.exceptionDetails.exception.description || '').slice(0, 160) : '?');
     return r.result && r.result.result ? r.result.result.value : undefined;
   };
-  await new Promise(r => ws.addEventListener('open', r));
+  // the retry loop above only resolves on 'open' — the socket is already up
+  // (a second 'open' listener would never fire and hang the suite here)
   await send('Runtime.enable', {});
   await send('Page.enable', {});
   await sleep(1500);
@@ -241,14 +291,14 @@ async function main() {
     out.innerW = window.innerWidth;
     return out;
   })()`);
-  ok(layout.rows === 2, 'both segmented settings rows use the stacked layout');
+  ok(layout.rows === 3, 'all three segmented settings rows use the stacked layout');
   ok(layout.overlap === 0, 'no label/control overlap on phone width');
   ok(layout.narrow === 0, 'segmented controls span the card on phone width');
   ok(layout.scrollW <= layout.innerW + 1, 'no horizontal overflow (' + layout.scrollW + ' <= ' + layout.innerW + ')');
   await ev('document.querySelector("[data-theme-opt=\'dark\']").click()');
   await sleep(600);
   ok(await ev('document.documentElement.getAttribute("data-theme") === "dark"'), 'dark theme applied in APK');
-  ok(await ev('document.querySelector("meta[name=\'theme-color\']").content === "#14141d"'), 'theme-color meta mirrors dark (status bar bridge input)');
+  ok(await ev('document.querySelector("meta[name=\'theme-color\']").content === "#171013"'), 'theme-color meta mirrors dark (status bar bridge input)');
   await ev('document.querySelector("[data-theme-opt=\'amoled\']").click()');
   await sleep(500);
   ok(await ev('document.documentElement.getAttribute("data-theme") === "amoled"'), 'AMOLED theme applied in APK');
@@ -257,6 +307,17 @@ async function main() {
   await ev('document.querySelector("[data-theme-opt=\'dark\']").click()');
   await sleep(500);
   await shot('settings-dark');
+  // v4.0 Lapis — a palette dimension orthogonal to theme, flipped on device
+  // and back: the data-palette attribute and the status-bar meta must repaint
+  // inside the WebView, exactly as they do in the browser harnesses.
+  await ev('document.querySelector("[data-palette-opt=\'lapis\']").click()');
+  await sleep(650);
+  ok(await ev('document.documentElement.getAttribute("data-palette") === "lapis"'), 'lapis palette applied in APK');
+  ok(await ev('document.querySelector("meta[name=\'theme-color\']").content === "#10141b"'), 'lapis dark mirrors to the status bar in APK');
+  await shot('settings-lapis-dark');
+  await ev('document.querySelector("[data-palette-opt=\'sanguine\']").click()');
+  await sleep(650);
+  ok(await ev('document.documentElement.getAttribute("data-palette") === "sanguine" && document.querySelector("meta[name=\'theme-color\']").content === "#171013"'), 'blood palette + meta restore in APK');
 
   console.log('\n== add + practice in APK ==');
   await ev('document.querySelector("#bottombar [data-tab=\'add\']").click()');
@@ -314,6 +375,51 @@ async function main() {
   const st = await ev('JSON.parse(localStorage.getItem("vm_state_v1"))');
   ok(st && st.verses && st.verses["bsb:john:3:16"] && st.verses["bsb:john:3:16"].stage === 2, 'progress persisted through WebView localStorage');
 
+  console.log('\n== backup: export & import in APK ==');
+  await ev('document.querySelector(\'#bottombar [data-tab="today"]\').click()');
+  await sleep(550);
+  await ev('document.querySelector("#nav-settings").click()');
+  await sleep(550);
+  ok(await ev('!!document.querySelector("#s-export") && !!document.querySelector("#s-import")'), 'settings exposes backup export/import in APK');
+  const expText = await ev('window.VMCore.exportState(JSON.parse(localStorage.getItem("vm_state_v1")))');
+  ok(typeof expText === 'string' && expText.indexOf('"verse-memorizer"') >= 0, 'exportState produces the versioned envelope in WebView');
+  // The real button path: the WebView clipboard may resolve through
+  // execCommand or fall through to the manual-copy modal — either way the
+  // user must get visible feedback, and any modal must close again.
+  await ev('document.querySelector("#s-export").click()');
+  await sleep(700);
+  ok(await ev('(function(){var t=document.querySelector(".toast");var m=document.querySelector(".modal");return (t&&/Backup copied/.test(t.textContent))||(m&&/Your backup/.test(m.textContent));})()'),
+    'export button gives visible feedback in APK (toast or manual-copy modal)');
+  await ev('(function(){var b=document.querySelector(".modal [data-act=\\"close\\"]");if(b){b.click();return 1;}return 0;})()');
+  await sleep(450);
+  await ev('document.querySelector("#s-import").click()');
+  await sleep(450);
+  ok(await ev('!!document.querySelector("#imp-text")'), 'import sheet opens in APK');
+  await shot('import-sheet', true);
+  await ev('document.querySelector("#imp-text").value = "garbage{"');
+  await ev('document.querySelector(\'[data-act="ok"]\').click()');
+  await sleep(350);
+  ok(await ev('(document.querySelector("#imp-err") || {textContent:""}).textContent.indexOf("valid JSON") >= 0'), 'invalid paste shows a validation error in APK');
+  // re-paste a valid backup (same verses, a text size that differs from the
+  // live one — proves settings are replaced through the WebView too)
+  await ev(`(function(){
+    var cur = JSON.parse(localStorage.getItem("vm_state_v1"));
+    var backup = { app: "verse-memorizer", format: 1, exportedAt: new Date().toISOString(),
+      state: { verses: cur.verses,
+               settings: { theme: cur.settings.theme, textSize: "large", palette: cur.settings.palette, firstRun: false } } };
+    document.querySelector("#imp-text").value = JSON.stringify(backup);
+  })()`);
+  await ev('document.querySelector(\'[data-act="ok"]\').click()');
+  await sleep(450);
+  ok(await ev('(document.querySelector(".modal") || {textContent:""}).textContent.indexOf("Restore 1 verse") >= 0'), 'confirm dialog announces the restored count');
+  await ev('document.querySelector(\'[data-act="ok"]\').click()');
+  await sleep(800);
+  const stB = await ev('JSON.parse(localStorage.getItem("vm_state_v1"))');
+  ok(stB && stB.verses && stB.verses["bsb:john:3:16"] && stB.verses["bsb:john:3:16"].stage === 2, 'imported state persisted in WebView localStorage');
+  ok(stB.settings.textSize === 'large', 'imported settings replaced in APK');
+  ok(await ev('document.documentElement.getAttribute("data-textsize") === "large"'), 'import re-applied the text size live in APK');
+  ok(await ev('(function(){var a=document.getElementById("app");return !!a.querySelector(".tiles");})()'), 'import lands on Home');
+
   console.log('\n== v2.2.0 back routing (sub-screen → Home, Settings → previous page) ==');
   await ev('document.querySelector(\'#bottombar [data-tab="verses"]\').click()');
   await sleep(550);
@@ -366,10 +472,48 @@ async function main() {
   ok(realErrors.length === 0, 'no console errors (' + realErrors.length + ')' + (realErrors.length ? ': ' + realErrors.slice(0, 3).join(' | ') : ''));
 
   adbText('forward', '--remove', 'tcp:' + PORT);
+  suiteDone = true;
   console.log('\n========================================');
   console.log('APK check — PASSED: ' + passed + '   FAILED: ' + failed);
   console.log('screenshots — ' + OUT);
   ws.close();
-  process.exit(failed ? 1 : 0);
+  return failed;
+}
+
+const RETRYABLE = /mid-suite|send timeout|did not establish|did not boot/;
+const EMU_BIN = path.join(process.env.ANDROID_HOME || path.join(os.homedir(), 'Android', 'Sdk'), 'emulator', 'emulator');
+const EMU_ARGS = ['-avd', process.env.VM_AVD || 'vmtest', '-no-window', '-no-audio', '-no-boot-anim',
+  '-gpu', process.env.VM_EMU_GPU || 'swiftshader_indirect', '-no-snapshot', '-no-metrics',
+  '-memory', process.env.VM_EMU_MEM || '2048'];
+
+// Full restart, always: a half-frozen guest is as untrustworthy as a dead
+// one, and the guest disk persists so the re-run (install -r + pm clear)
+// is deterministic from a clean first run again.
+async function revive() {
+  adbText('emu', 'kill');
+  for (let i = 0; i < 8; i++) {
+    await sleep(1500);
+    const ps = spawnSync('sh', ['-c', 'ps -eo args | grep "[q]emu-system" | head -1'], { encoding: 'utf8' });
+    if (!ps.stdout || !ps.stdout.trim()) break;
+    spawnSync('pkill', ['-f', '[q]emu-system']);
+  }
+  const emu = spawn(EMU_BIN, EMU_ARGS, { detached: true, stdio: 'ignore' });
+  emu.unref();
+  await sleep(6000);
+  adbText('wait-for-device');
+}
+
+async function main() {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const failed = await runSuite();
+      process.exit(failed ? 1 : 0);
+    } catch (e) {
+      const msg = String((e && e.message) || e);
+      if (!RETRYABLE.test(msg) || attempt >= 3) { console.error(msg); process.exit(1); }
+      console.log('  (attempt ' + attempt + ' lost the device: ' + msg + ' — reviving the emulator, re-running the suite)');
+      await revive();
+    }
+  }
 }
 main().catch(e => { console.error(e); process.exit(1); });

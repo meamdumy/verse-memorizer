@@ -151,6 +151,10 @@ async function main() {
   await ev('document.querySelector(\'[data-palette-opt="lapis"]\').click()');
   await sleep(500);
   await shot('settings-lapis');
+  // the Data section (export/import) sits below the fold — scroll to it
+  await ev('(function(){var m=document.getElementById("app")||document.querySelector("main");while(m&&m.scrollHeight<=m.clientHeight)m=m.parentElement;if(m)m.scrollTop=m.scrollHeight;window.scrollTo(0,document.body.scrollHeight);})()');
+  await sleep(400);
+  await shot('settings-backup');
   await ev('document.querySelector(\'#bottombar [data-tab="home"]\').click()');
   await sleep(500);
   await shot('home-lapis');

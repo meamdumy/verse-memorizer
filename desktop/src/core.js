@@ -648,6 +648,58 @@ const VMCore = (function () {
     }
   }
 
+  /**
+   * Serializes state into a portable, versioned backup string (pretty-printed
+   * so a human can read what they are keeping). Envelope: { app, format,
+   * exportedAt, state:{verses,settings} }.
+   */
+  function exportState(state) {
+    const src = (state && typeof state === 'object') ? state : {};
+    const verses = (src.verses && typeof src.verses === 'object') ? src.verses : {};
+    const settings = (src.settings && typeof src.settings === 'object') ? src.settings : defaultSettings();
+    return JSON.stringify({
+      app: 'verse-memorizer',
+      format: 1,
+      exportedAt: new Date().toISOString(),
+      state: { verses: verses, settings: settings }
+    }, null, 1);
+  }
+
+  /**
+   * Parses an exported backup string (envelope or a raw {verses,settings}
+   * object) and sanitizes it through the same path as loadState — unknown
+   * keys drop, broken verse records are skipped, settings are whitelisted.
+   * Returns { ok:true, state, count } or { ok:false, error }.
+   */
+  function importState(text) {
+    if (typeof text !== 'string' || !text.trim()) {
+      return { ok: false, error: 'Nothing to import — paste the exported backup text first.' };
+    }
+    let parsed;
+    try { parsed = JSON.parse(text); } catch (e) {
+      return { ok: false, error: 'That isn\u2019t valid JSON — make sure the whole backup was copied.' };
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ok: false, error: 'That isn\u2019t a Verse Memorizer backup.' };
+    }
+    const src = (parsed.state && typeof parsed.state === 'object' && !Array.isArray(parsed.state))
+      ? parsed.state : parsed;
+    if (!src.verses || typeof src.verses !== 'object' || Array.isArray(src.verses)) {
+      return { ok: false, error: 'No verse list found in that backup.' };
+    }
+    const st = loadState({
+      getItem: function () {
+        return JSON.stringify({ verses: src.verses, settings: src.settings });
+      }
+    });
+    const count = Object.keys(st.verses).length;
+    const rawCount = Object.keys(src.verses).length;
+    if (rawCount > 0 && count === 0) {
+      return { ok: false, error: 'Every verse in that backup was unreadable.' };
+    }
+    return { ok: true, state: st, count: count };
+  }
+
   // ----------------------------------------------------------------- export
   return {
     STAGES_TOTAL: STAGES_TOTAL,
@@ -673,6 +725,8 @@ const VMCore = (function () {
     newVerseRecord: newVerseRecord, defaultState: defaultState, defaultSettings: defaultSettings,
     sanitizeVerse: sanitizeVerse, sanitizeSettings: sanitizeSettings,
     loadState: loadState, saveState: saveState,
+    // backup
+    exportState: exportState, importState: importState,
     // personalization
     recordPracticeDay: recordPracticeDay,
   };

@@ -342,6 +342,53 @@ async function main() {
   await sleep(400);
   ok(await heading() === 'Settings & help', 'back returns to the previous app screen (settings)');
 
+  console.log('\n== backup: export & import via settings ==');
+  ok(await ev('!!document.querySelector("#s-export") && !!document.querySelector("#s-import")'), 'settings exposes backup export/import');
+  ok(await bodyHas('Backup'), 'backup section is labelled');
+  // the export button: the clipboard may be blocked without user activation —
+  // a toast or the read-only "Your backup" modal are both valid outcomes
+  await ev('document.querySelector("#s-export").click()');
+  await sleep(350);
+  const exportModal = await ev('!!document.querySelector(".modal")');
+  ok(exportModal === false || await bodyHas('Your backup'), 'export copies to clipboard or shows the backup');
+  if (exportModal) {
+    await key('Escape');
+    await sleep(300);
+    ok(await ev('!!document.querySelector(".modal")') === false, 'Esc closes the backup modal');
+  }
+  const expText = await ev('window.VMCore.exportState(JSON.parse(localStorage.getItem("vm_state_v1")))');
+  ok(typeof expText === 'string' && expText.indexOf('"verse-memorizer"') >= 0, 'exportState produces the versioned envelope');
+  // import dialog: garbage is rejected with a readable error, dialog stays open
+  await ev('document.querySelector("#s-import").click()');
+  await sleep(300);
+  ok(await ev('!!document.querySelector("#imp-text")'), 'import dialog opens with a paste field');
+  await ev('document.querySelector("#imp-text").value = "garbage{"');
+  await ev('document.querySelector(\'[data-act="ok"]\').click()');
+  await sleep(250);
+  ok(await ev('!!document.querySelector("#imp-text")'), 'dialog stays open on invalid paste');
+  const impErr = await ev('(document.querySelector("#imp-err") || {}).textContent || ""');
+  ok(impErr.indexOf('valid JSON') >= 0, 'invalid paste shows a validation error');
+  // a backup from "another device": an extra verse, and a text size that
+  // differs from the live one (proves settings are replaced, not merged)
+  await ev(`(function(){
+    var cur = JSON.parse(localStorage.getItem("vm_state_v1")).verses;
+    var backup = { app: "verse-memorizer", format: 1, exportedAt: new Date().toISOString(),
+      state: { verses: { "bsb:john:3:16": cur["bsb:john:3:16"],
+                         "bsb:ps:23:1": window.VMCore.newVerseRecord("bsb","ps",23,1) },
+               settings: { theme: "amoled", textSize: "small", palette: "lapis", firstRun: false } } };
+    document.querySelector("#imp-text").value = JSON.stringify(backup);
+  })()`);
+  await ev('document.querySelector(\'[data-act="ok"]\').click()');
+  await sleep(300);
+  ok(await bodyHas('Restore 2 verses'), 'confirm dialog announces the restored count');
+  await ev('document.querySelector(\'[data-act="ok"]\').click()');
+  await sleep(500);
+  const st6 = await ev('JSON.parse(localStorage.getItem("vm_state_v1"))');
+  ok(Object.keys(st6.verses).length === 2 && !!st6.verses['bsb:ps:23:1'], 'imported verse list replaces the old one');
+  ok(st6.settings.textSize === 'small', 'imported settings replace the old ones');
+  ok(await ev('document.documentElement.getAttribute("data-textsize")') === 'small', 'import re-applies the text size live');
+  ok(await heading() === 'Today', 'import lands on Today');
+
   console.log('\n== palette + theme survive a reload (pre-paint restore) ==');
   ok(await ev('document.documentElement.getAttribute("data-palette")') === 'lapis', 'lapis is the live palette before reload');
   await ev('location.reload()');

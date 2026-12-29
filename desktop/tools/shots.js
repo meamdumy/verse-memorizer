@@ -158,6 +158,10 @@ async function main() {
   await ev('document.querySelector(\'[data-theme-opt="light"]\').click()');
   await sleep(600);
   await shot('settings-lapis');
+  // the Backup card sits below the fold — scroll to it for the visual record
+  await ev('(function(){var m=document.getElementById("content")||document.querySelector("main");while(m&&m.scrollHeight<=m.clientHeight)m=m.parentElement;if(m)m.scrollTop=m.scrollHeight;window.scrollTo(0,document.body.scrollHeight);})()');
+  await sleep(400);
+  await shot('settings-backup');
   await ev('document.querySelector(\'[data-go="today"]\').click()');
   await sleep(500);
   await shot('dashboard-lapis');

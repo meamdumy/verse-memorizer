@@ -439,6 +439,55 @@ async function main() {
   await sleep(400);
   ok(await ev('(function(){var a=document.getElementById("app");return !!a && (a.textContent.indexOf("Today\\u2019s practice") >= 0 || !!a.querySelector("#skip-all, #undo-skips, .ventry, .celebrate"));})()'), 'back returns to the previous app screen (today)');
 
+  console.log('\n== backup: export & import via settings ==');
+  await ev('document.querySelector("#nav-settings").click()');
+  await sleep(400);
+  ok(await ev('!!document.querySelector("#s-export") && !!document.querySelector("#s-import")'), 'settings exposes backup export/import');
+  ok(await ev('document.getElementById("app").textContent.indexOf("Export progress") >= 0'), 'backup actions are labelled');
+  // the export button: the clipboard may be blocked without user activation —
+  // a toast or the read-only "Your backup" sheet are both valid outcomes
+  await ev('document.querySelector("#s-export").click()');
+  await sleep(350);
+  const exportModal = await ev('!!document.querySelector(".modal")');
+  ok(exportModal === false || await ev('(document.querySelector(".modal") || {textContent:""}).textContent.indexOf("Your backup") >= 0'), 'export copies to clipboard or shows the backup');
+  if (exportModal) {
+    await ev('document.querySelector(\'[data-act="close"]\').click()');
+    await sleep(300);
+    ok(await ev('!!document.querySelector(".modal")') === false, 'closing the backup sheet dismisses it');
+  }
+  const expText = await ev('window.VMCore.exportState(JSON.parse(localStorage.getItem("vm_state_v1")))');
+  ok(typeof expText === 'string' && expText.indexOf('"verse-memorizer"') >= 0, 'exportState produces the versioned envelope');
+  // import sheet: garbage is rejected with a readable error, sheet stays open
+  await ev('document.querySelector("#s-import").click()');
+  await sleep(300);
+  ok(await ev('!!document.querySelector("#imp-text")'), 'import sheet opens with a paste field');
+  await ev('document.querySelector("#imp-text").value = "garbage{"');
+  await ev('document.querySelector(\'[data-act="ok"]\').click()');
+  await sleep(250);
+  ok(await ev('!!document.querySelector("#imp-text")'), 'sheet stays open on invalid paste');
+  const impErr = await ev('(document.querySelector("#imp-err") || {}).textContent || ""');
+  ok(impErr.indexOf('valid JSON') >= 0, 'invalid paste shows a validation error');
+  // a backup from "another device": an extra verse, and a text size that
+  // differs from the live one (proves settings are replaced, not merged)
+  await ev(`(function(){
+    var cur = JSON.parse(localStorage.getItem("vm_state_v1")).verses;
+    var backup = { app: "verse-memorizer", format: 1, exportedAt: new Date().toISOString(),
+      state: { verses: { "bsb:john:3:16": cur["bsb:john:3:16"],
+                         "bsb:ps:23:1": window.VMCore.newVerseRecord("bsb","ps",23,1) },
+               settings: { theme: "amoled", textSize: "small", palette: "lapis", firstRun: false } } };
+    document.querySelector("#imp-text").value = JSON.stringify(backup);
+  })()`);
+  await ev('document.querySelector(\'[data-act="ok"]\').click()');
+  await sleep(350);
+  ok(await ev('(document.querySelector(".modal") || {textContent:""}).textContent.indexOf("Restore 2 verses") >= 0'), 'confirm dialog announces the restored count');
+  await ev('document.querySelector(\'[data-act="ok"]\').click()');
+  await sleep(600);
+  const st6 = await ev('JSON.parse(localStorage.getItem("vm_state_v1"))');
+  ok(Object.keys(st6.verses).length === 2 && !!st6.verses['bsb:ps:23:1'], 'imported verse list replaces the old one');
+  ok(st6.settings.textSize === 'small', 'imported settings replace the old ones');
+  ok(await ev('document.documentElement.getAttribute("data-textsize")') === 'small', 'import re-applies the text size live');
+  ok(await activeTab() === 'home', 'import lands on Home');
+
   console.log('\n== palette + theme survive a reload (pre-paint restore) ==');
   ok(await ev('document.documentElement.getAttribute("data-palette")') === 'lapis', 'lapis is the live palette before reload');
   await ev('location.reload()');

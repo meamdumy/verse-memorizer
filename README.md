@@ -1,7 +1,9 @@
 # Verse Memorizer
 
 Memorize Bible verses with gentle daily spaced repetition. **Offline-first, no account,
-no network** — all progress lives on the device under a single localStorage key.
+no network** — all progress lives on the device under a single localStorage key, and
+Settings → Backup exports/imports that state as portable JSON (clipboard-based, so it
+works identically in the browser PWA and the WebView APK).
 Ships as a single self-contained HTML file (desktop + mobile) and an Android APK.
 
 - Translations: **BSB & WEB** (public domain), 31,102 verses each, 66 books, embedded in the app.
@@ -36,12 +38,18 @@ Each of `desktop/` and `mobile/` is standalone:
 
 ```
 node tools/build.js          # assemble dist/VerseMemorizer.html (data + core + UI)
-node tools/test.js           # headless unit suite, VMCore contract (360 desktop / 361 mobile)
-node tools/browser_smoke.js  # end-to-end flows in headless Firefox (108 desktop / 112 mobile)
+node tools/test.js           # headless unit suite, VMCore contract (387 desktop / 388 mobile)
+node tools/browser_smoke.js  # end-to-end flows in headless Firefox (120 desktop / 124 mobile)
 node tools/http_check.js     # PWA over http(s): SW + manifest checks
 node tools/anim_check.js     # frame-by-frame animation audit (19/18 checks, writes frames)
 node tools/shots.js          # review screenshots (both palettes × all theme modes)
 ```
+
+Each build also wraps these as npm scripts: `npm run verify` runs the whole
+gate chain (build → unit → browser → animation → PWA-http), and every gate has
+its own script (`test`, `smoke`, `anim`, `http`, `shots`). `mobile/` adds
+`npm run apk` (the Android wrapper build; `android/make_apk.sh` on
+Linux/macOS, `make_apk.ps1` by hand on Windows) and `npm run apk:check`.
 
 Every harness drives Firefox (playwright-core) through `tools/fx.js`, a
 CDP-shaped shim that keeps the harness test bodies engine-agnostic (real
@@ -60,7 +68,7 @@ dependent.
 
 ```
 npm run apk        # build dist/VerseMemorizer.apk (needs JDK + Android SDK build-tools 36.1)
-npm run apk:check  # install on a booted emulator, run 48 on-device assertions, capture screenshots
+npm run apk:check  # install on a booted emulator, run 62 on-device assertions, capture screenshots
 node tools/anim_check.js  # mobile frame-by-frame animation audit (390×844, 18 checks)
 node tools/make_reels.js  # assemble mobile/tools/anim-reels GIFs + contact sheets
 ```
@@ -79,14 +87,14 @@ leave-practice confirm keeps working. Signed with `android/vm.keystore`
 
 ## Quality gates
 
-- Desktop: 360 unit + 108 browser + 19 animation + 7 PWA-http checks — green
+- Desktop: 387 unit + 120 browser + 19 animation + 7 PWA-http checks — green
   (all on Firefox since v4.0).
   The animation gate scrubs every motion moment (screen transitions, toast/modal/
   palette in **and** out, wrong-answer shake, staggered round-dot entrances,
   progress-bar fill, focus ring, streak pop, theme crossfade, hover/press states)
   and verifies the `prefers-reduced-motion` guard collapses durations, zeroes
   stagger delays, keeps dots visible and preserves the current-dot emphasis.
-- Mobile: 361 unit + 112 browser (390×844 touch emulation on Firefox, incl. a hit-tested
+- Mobile: 388 unit + 124 browser (390×844 touch emulation on Firefox, incl. a hit-tested
   swipe matrix: every tab swipes back and forth at neutral and form-control
   heights, plus dynamic pager mid-drag with screens-only finger tracking,
   the one-beat tab-highlight glide (raw mid-drag, eased on the committed
@@ -95,18 +103,24 @@ leave-practice confirm keeps working. Signed with `android/vm.keystore`
   dots, wrong-answer shake, progress-bar entrance + live width transition,
   gated streak pop, theme crossfade, focus ring, reduced-motion guard) + 7
   PWA-http — green.
-- APK: 48 on-device checks on an Android 34 emulator (first-run flow,
+- APK: 62 on-device checks on an Android 34 emulator (first-run flow,
   edge-to-edge canvas with the safe-area insets consumed by the page, keyboard
   lift above the IME with the bottom bar riding the keys, dynamic pager swipe
   with finger-following screens and the highlight gliding at commit, hardware/
   gesture back routing incl. root-exit, sub-screen→Home and Settings→previous-
   page slides, stacked settings rows, no horizontal overflow, per-tab swipe
   matrix through the real WebView input pipeline, theme/status-bar sync incl.
-  AMOLED true black, localStorage persistence incl. the AMOLED theme, zero
-  console errors) — green on the v3.1 assets (version-code 8, versionName
-  3.1.0), verified on a headless pixel_5 / android-34 emulator. The v4.0
-  assets were rebuilt as version-code 9 / 4.0.0 (Sanguine + Lapis, fixed
-  launcher icon); on-device re-verification is pending an emulator run.
+  AMOLED true black, the Lapis palette flip and its status-bar meta, the
+  versionCode/versionName identity tripwire, backup export/import round-trip,
+  localStorage persistence incl. the AMOLED theme, zero
+  console errors) — the first 48 are green on the v3.1 assets (version-code 8,
+  versionName 3.1.0); the full 62 are green on the v4.0 assets (version-code
+  9 / 4.0.0 — Sanguine + Lapis, fixed launcher icon, backup UI), both verified
+  on a headless pixel_5 / android-34 emulator. The on-device gates run with
+  guest-side rendering (`VM_EMU_GPU=off`) because a resource-pressured host
+  can stall the software-GL path mid-suite; `npm run apk:check` self-heals —
+  any device/app death revives the emulator and re-runs the deterministic
+  suite, up to three attempts.
 - Both UI builds and the APK went through a 1–10 scoring loop (beauty, intuitiveness,
   functionality, optimization, personalization, animations) to all-10s; the
   v4.0 Sanguine/Lapis work went through further passes on the same protocol.
@@ -189,8 +203,13 @@ gold-leaf kept), is a runtime dimension orthogonal to theme mode
 (system/light/dark/AMOLED): a settings Palette row, palette commands and a
 help step make it discoverable; icons, manifest and theme-color meta repaint
 with the palette, and a pre-paint script restores both choices before first
-paint. All test harnesses were ported from headless Chrome to Firefox via
-tools/fx.js, a CDP-shaped shim over playwright-core (real Touch/TouchEvent
+paint. Settings grew a Backup section: export copies a versioned JSON
+envelope of the whole state to the clipboard; import validates a pasted
+backup (envelope or raw state, sanitized through the same path as loadState),
+announces what it will replace, and re-applies theme/palette/icons live —
+clipboard + paste only, no file chooser or bridge, so the PWA and the WebView
+APK behave identically. All test harnesses were ported from headless Chrome
+to Firefox via tools/fx.js, a CDP-shaped shim over playwright-core (real Touch/TouchEvent
 constructors dispatched at elementFromPoint with hit-testing preserved, real
 key events so :focus-visible engages, media emulation that rebuilds the
 context and carries app state across; standard scrollbar properties added

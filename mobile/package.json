@@ -1,15 +1,17 @@
 {
   "name": "verse-memorizer-mobile",
-  "version": "2.2.2",
+  "version": "4.0.0",
   "private": true,
   "description": "Verse Memorizer — mobile build (single offline HTML file, thumb-first UI)",
   "scripts": {
     "build": "node tools/build.js",
     "test": "node tools/test.js",
     "smoke": "node tools/browser_smoke.js",
-    "verify": "node tools/build.js && node tools/test.js && node tools/browser_smoke.js && node tools/http_check.js",
+    "anim": "node tools/anim_check.js",
+    "http": "node tools/http_check.js",
+    "verify": "node tools/build.js && node tools/test.js && node tools/browser_smoke.js && node tools/anim_check.js && node tools/http_check.js",
     "shots": "node tools/shots.js",
-    "apk": "powershell -ExecutionPolicy Bypass -File android/make_apk.ps1",
+    "apk": "bash android/make_apk.sh",
     "apk:check": "node tools/apk_check.js"
   }
 }

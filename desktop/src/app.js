@@ -1619,6 +1619,13 @@
       '<button class="btn btn-danger" id="s-reset">' + ICON.undo + 'Reset</button></div>' +
       '</div>' +
       '<div class="card">' +
+      '<div class="section-label" style="margin-top:2px">Backup</div>' +
+      '<div class="settingrow"><div class="sinfo"><div class="stitle">Export progress</div><div class="ssub">Copies a portable backup of every verse and all progress to the clipboard — keep it somewhere safe.</div></div>' +
+      '<button class="btn btn-outline" id="s-export">Export</button></div>' +
+      '<div class="settingrow"><div class="sinfo"><div class="stitle">Import progress</div><div class="ssub">Paste a backup to restore every verse and its progress. This replaces the list on this device.</div></div>' +
+      '<button class="btn btn-outline" id="s-import">Import</button></div>' +
+      '</div>' +
+      '<div class="card">' +
       '<div class="section-label" style="margin-top:2px">Learn</div>' +
       '<div class="btnrow">' +
       '<button class="btn btn-solid" id="s-help">' + ICON.info + 'How it works</button>' +
@@ -1716,6 +1723,94 @@
         save();
         toast('All progress reset \u2014 every verse is back to Day 1.');
         go('today', {});
+      });
+    });
+    on($('#s-export', root), 'click', function () { copyBackup(); });
+    on($('#s-import', root), 'click', function () { openImportDialog(''); });
+  }
+
+  // ------------------------------------------------------------------ backup
+  // Export/import ride on the clipboard + a paste dialog — no file chooser,
+  // no bridge: identical behaviour in the browser PWA and the WebView APK.
+  function copyBackup() {
+    var text = C.exportState(state);
+    function ok() { toast('Backup copied \u2014 keep it safe.'); }
+    function fallback() {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+      document.body.appendChild(ta);
+      ta.focus(); ta.select();
+      var copied = false;
+      try { copied = document.execCommand('copy'); } catch (e) { /* noop */ }
+      document.body.removeChild(ta);
+      if (copied) ok(); else openBackupModal(text);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(ok, fallback);
+    } else fallback();
+  }
+
+  function openBackupModal(text) {
+    staticModal(
+      '<div class="modal-backdrop" data-act="close"></div>' +
+      '<div class="modal">' +
+      '<h3>Your backup</h3>' +
+      '<p>This device blocks the clipboard \u2014 select the text and copy it manually.</p>' +
+      '<textarea class="input" rows="8" readonly style="width:100%;font:12px/1.5 ui-monospace,Menlo,monospace">' + esc(text) + '</textarea>' +
+      '<div class="btnrow"><button class="btn btn-solid" data-act="close">Done</button></div>' +
+      '</div>'
+    );
+    $$('[data-act="close"]', modalRoot).forEach(function (b) {
+      on(b, 'click', function () { closeModal(); });
+    });
+    var ta = $('textarea', modalRoot);
+    if (ta) { ta.focus(); ta.select(); }
+  }
+
+  function openImportDialog(prefill) {
+    openModal(
+      '<div class="modal-backdrop" data-act="cancel"></div>' +
+      '<div class="modal">' +
+      '<h3>Import progress</h3>' +
+      '<p>Paste your backup below, then restore. This replaces every verse and all progress on this device.</p>' +
+      '<textarea id="imp-text" class="input" rows="7" style="width:100%;font:12px/1.5 ui-monospace,Menlo,monospace;resize:vertical" placeholder="Paste the exported backup text\u2026" aria-label="Backup text"></textarea>' +
+      '<div id="imp-err" style="color:var(--bad);min-height:1.2em;margin-top:6px;font-size:13px"></div>' +
+      '<div class="btnrow">' +
+      '<button class="btn btn-solid" data-act="cancel">Cancel</button>' +
+      '<button class="btn btn-danger" data-act="ok">Replace my progress</button>' +
+      '</div></div>'
+    );
+    modalConfirm = null; // the global Esc handler owns this modal (closeModal)
+    var ta = $('#imp-text', modalRoot);
+    if (ta) { ta.value = prefill || ''; ta.focus(); }
+    $$('[data-act]', modalRoot).forEach(function (b) {
+      on(b, 'click', function () {
+        if (b.getAttribute('data-act') === 'cancel') { closeModal(); return; }
+        var pasted = ta ? ta.value : '';
+        var res = C.importState(pasted);
+        if (!res.ok) {
+          var err = $('#imp-err', modalRoot);
+          if (err) err.textContent = res.error;
+          if (ta) ta.focus();
+          return;
+        }
+        var cur = verseList().length;
+        confirmDialog({
+          title: 'Restore ' + res.count + ' verse' + (res.count === 1 ? '' : 's') + '?',
+          body: 'The backup holds ' + res.count + ' verse' + (res.count === 1 ? '' : 's') +
+            ' and replaces the ' + cur + ' verse' + (cur === 1 ? '' : 's') +
+            ' on this device, along with all progress and settings. This cannot be undone.',
+          confirm: 'Restore', cancel: 'Keep what\u2019s here', danger: true,
+        }).then(function (yes) {
+          if (!yes) { openImportDialog(pasted); return; } // keep the pasted text
+          state = res.state;
+          save();
+          applyTheme();
+          refreshIcons();
+          toast('Restored ' + res.count + ' verse' + (res.count === 1 ? '' : 's') + '.');
+          go('today', {});
+        });
       });
     });
   }

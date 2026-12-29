@@ -605,6 +605,61 @@ section('state save/load round-trip');
   eq(C.loadState(store).settings.palette, 'sanguine', 'invalid palette → default');
 }
 {
+  // backup: export envelope, import round-trip, garbage rejection
+  const store = makeStorage();
+  const st = C.loadState(store);
+  st.settings.theme = 'dark';
+  st.settings.palette = 'lapis';
+  st.verses['bsb:ps:23:1'] = C.newVerseRecord('bsb', 'ps', 23, 1, D1);
+  st.verses['bsb:ps:23:1'].stage = 4;
+  st.verses['bsb:ps:23:1'].rounds = 2;
+  const text = C.exportState(st);
+  const env = JSON.parse(text);
+  eq(env.app, 'verse-memorizer', 'backup envelope app');
+  eq(env.format, 1, 'backup envelope format');
+  ok(typeof env.exportedAt === 'string' && env.exportedAt.length > 0, 'backup envelope exportedAt');
+  eq(Object.keys(env.state.verses).length, 1, 'backup carries the verse list');
+  const res = C.importState(text);
+  eq(res.ok, true, 'import of own export succeeds');
+  eq(res.count, 1, 'import counts verses');
+  eq(res.state.verses['bsb:ps:23:1'].stage, 4, 'import preserves stage');
+  eq(res.state.verses['bsb:ps:23:1'].rounds, 2, 'import preserves rounds');
+  eq(res.state.settings.palette, 'lapis', 'import preserves palette');
+  eq(res.state.settings.theme, 'dark', 'import preserves theme');
+  // raw (unenveloped) state imports too
+  const raw = C.importState(JSON.stringify({ verses: st.verses, settings: { palette: 'lapis' } }));
+  eq(raw.ok, true, 'raw state object imports');
+  eq(raw.count, 1, 'raw import counts verses');
+  // garbage
+  eq(C.importState('').ok, false, 'empty import rejected');
+  eq(C.importState('   ').ok, false, 'whitespace import rejected');
+  eq(C.importState('not json').ok, false, 'invalid JSON rejected');
+  eq(C.importState('[1,2]').ok, false, 'array rejected');
+  eq(C.importState('42').ok, false, 'scalar rejected');
+  eq(C.importState('{"a":1}').ok, false, 'object without verses rejected');
+  eq(C.importState('{"verses":[]}').ok, false, 'array verses rejected');
+  // corrupt records inside an otherwise valid backup are skipped
+  const mixed = C.importState(JSON.stringify({ verses: { 'bsb:ps:23:1': st.verses['bsb:ps:23:1'], junk: 42 }, settings: {} }));
+  eq(mixed.ok, true, 'backup with one junk record still imports');
+  eq(mixed.count, 1, 'junk record dropped, good one kept');
+  // a backup where everything is unreadable says so
+  const allJunk = C.importState(JSON.stringify({ verses: { junk: 42 } }));
+  eq(allJunk.ok, false, 'all-junk backup rejected');
+  // an empty but valid backup imports as zero verses
+  const empty = C.importState(JSON.stringify({ verses: {}, settings: {} }));
+  eq(empty.ok, true, 'empty backup accepted');
+  eq(empty.count, 0, 'empty backup counts zero');
+  // exporting a fresh state still produces a valid envelope
+  const fresh = JSON.parse(C.exportState(C.defaultState()));
+  eq(fresh.app, 'verse-memorizer', 'fresh-state export envelopes');
+  // imported state round-trips through storage
+  const store2 = makeStorage();
+  C.saveState(store2, res.state);
+  const reloaded = C.loadState(store2);
+  eq(reloaded.verses['bsb:ps:23:1'].stage, 4, 'imported state persists');
+  eq(reloaded.settings.palette, 'lapis', 'imported settings persist');
+}
+{
   const store = makeStorage();
   store.setItem(C.STORAGE_KEY, JSON.stringify({ verses: {}, settings: { notifHour: 99, notifMin: 75 } }));
   const st = C.loadState(store);
