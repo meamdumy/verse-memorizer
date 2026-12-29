@@ -130,6 +130,11 @@
     modalRoot.classList.add('closing');
     modalCloseT = setTimeout(function () {
       modalCloseT = null;
+      // A modal that reopened in the meantime (confirm-cancel re-opens the
+      // import sheet with its text) owns its own teardown — this timer must
+      // not wipe it. Every open path removes 'closing', so its presence
+      // means this close is still the current one.
+      if (!modalRoot.classList.contains('closing')) return;
       modalRoot.classList.remove('open', 'closing');
       modalRoot.innerHTML = '';
     }, 185);

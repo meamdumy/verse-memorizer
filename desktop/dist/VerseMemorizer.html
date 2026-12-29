@@ -1727,9 +1727,27 @@ const VMCore = (function () {
     if (!src.verses || typeof src.verses !== 'object' || Array.isArray(src.verses)) {
       return { ok: false, error: 'No verse list found in that backup.' };
     }
+    // A hand-edited backup may keep the "bsb:john:3:16" key while dropping
+    // the coordinates from the record — read them back from the key so the
+    // import survives the edit. Records that carry their own coordinates are
+    // left untouched; unparseable keys keep failing loudly as before.
+    var verses = {};
+    var srcKeys = Object.keys(src.verses);
+    for (var ki = 0; ki < srcKeys.length; ki++) {
+      var key = srcKeys[ki], rec = src.verses[key];
+      var m = /^(bsb|web):([a-z0-9.]+):(\d+):(\d+)$/.exec(key);
+      if (rec && typeof rec === 'object' && m && typeof rec.abbrev !== 'string') {
+        var filled = {};
+        for (var fk in rec) if (Object.prototype.hasOwnProperty.call(rec, fk)) filled[fk] = rec[fk];
+        filled.translation = m[1]; filled.abbrev = m[2];
+        filled.chapter = +m[3]; filled.verse = +m[4];
+        rec = filled;
+      }
+      verses[key] = rec;
+    }
     const st = loadState({
       getItem: function () {
-        return JSON.stringify({ verses: src.verses, settings: src.settings });
+        return JSON.stringify({ verses: verses, settings: src.settings });
       }
     });
     const count = Object.keys(st.verses).length;
@@ -1910,6 +1928,11 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
     modalRoot.classList.add('closing');
     modalCloseT = setTimeout(function () {
       modalCloseT = null;
+      // A modal that reopened in the meantime (confirm-cancel re-opens the
+      // import sheet with its text) owns its own teardown — this timer must
+      // not wipe it. Every open path removes 'closing', so its presence
+      // means this close is still the current one.
+      if (!modalRoot.classList.contains('closing')) return;
       modalRoot.classList.remove('open', 'closing');
       modalRoot.innerHTML = '';
     }, 185);

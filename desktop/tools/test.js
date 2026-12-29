@@ -628,6 +628,17 @@ section('state save/load round-trip');
   const raw = C.importState(JSON.stringify({ verses: st.verses, settings: { palette: 'lapis' } }));
   eq(raw.ok, true, 'raw state object imports');
   eq(raw.count, 1, 'raw import counts verses');
+  // hand-edited backups: the key survives while the record loses its
+  // coordinates — the key is parsed back so the import still lands
+  const stripped = C.importState(JSON.stringify({ verses: { 'bsb:ps:23:1': { stage: 3 } }, settings: {} }));
+  eq(stripped.ok, true, 'key-fallback import of a stripped record succeeds');
+  eq(stripped.count, 1, 'stripped record imports as one verse');
+  eq(stripped.state.verses['bsb:ps:23:1'].stage, 3, 'stripped record keeps its stage');
+  eq(stripped.state.verses['bsb:ps:23:1'].abbrev, 'ps', 'key-fallback restores the abbreviation');
+  eq(stripped.state.verses['bsb:ps:23:1'].chapter, 23, 'key-fallback restores the chapter');
+  eq(stripped.state.verses['bsb:ps:23:1'].verse, 1, 'key-fallback restores the verse');
+  const badKey = C.importState(JSON.stringify({ verses: { nope: { stage: 3 } }, settings: {} }));
+  eq(badKey.ok, false, 'stripped record under an unparseable key still rejected');
   // garbage
   eq(C.importState('').ok, false, 'empty import rejected');
   eq(C.importState('   ').ok, false, 'whitespace import rejected');

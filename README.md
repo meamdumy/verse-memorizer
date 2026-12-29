@@ -87,14 +87,14 @@ leave-practice confirm keeps working. Signed with `android/vm.keystore`
 
 ## Quality gates
 
-- Desktop: 387 unit + 120 browser + 19 animation + 7 PWA-http checks — green
+- Desktop: 394 unit + 122 browser + 19 animation + 7 PWA-http checks — green
   (all on Firefox since v4.0).
   The animation gate scrubs every motion moment (screen transitions, toast/modal/
   palette in **and** out, wrong-answer shake, staggered round-dot entrances,
   progress-bar fill, focus ring, streak pop, theme crossfade, hover/press states)
   and verifies the `prefers-reduced-motion` guard collapses durations, zeroes
   stagger delays, keeps dots visible and preserves the current-dot emphasis.
-- Mobile: 388 unit + 124 browser (390×844 touch emulation on Firefox, incl. a hit-tested
+- Mobile: 395 unit + 126 browser (390×844 touch emulation on Firefox, incl. a hit-tested
   swipe matrix: every tab swipes back and forth at neutral and form-control
   heights, plus dynamic pager mid-drag with screens-only finger tracking,
   the one-beat tab-highlight glide (raw mid-drag, eased on the committed
@@ -221,3 +221,19 @@ by the same Firefox pipeline (Firefox's playwright driver has no
 omitBackground, so the foreground carries its own background). Gates: 360
 unit + 108 browser + 19 animation + 7 PWA-http (desktop), 361 + 112 + 18 + 7
 (mobile), all green on Firefox; APK rebuilt at version-code 9 / 4.0.0.
+
+v4.0.1 (desktop + mobile): two robustness fixes, found by interactive
+verification on a second engine after v4.0.0 shipped. A hand-edited backup
+that keeps the `bsb:john:3:16` key but drops the coordinates from a verse
+record now imports — the importer reads the coordinates back from the key —
+instead of failing with "every verse was unreadable"; records carrying their
+own coordinates are untouched and unparseable keys still fail loudly. And
+the modal teardown timer is now conditional on its close still being the
+current one: answering "Keep what's here" to the restore confirmation
+re-opens the import sheet with the pasted text, and the confirm's
+exit-animation teardown no longer wipes the reopened sheet on mobile
+(desktop was already protected by openModal's clearTimeout; the guard makes
+both builds uniform). Gates: 394 unit + 122 browser + 19 animation + 7
+PWA-http (desktop), 395 + 126 + 18 + 7 (mobile), 62 on-device re-verified
+with zero console errors; Lightpanda confirms the confirm-cancel path on
+both builds.

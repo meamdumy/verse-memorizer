@@ -381,6 +381,15 @@ async function main() {
   await ev('document.querySelector(\'[data-act="ok"]\').click()');
   await sleep(300);
   ok(await bodyHas('Restore 2 verses'), 'confirm dialog announces the restored count');
+  // confirm-cancel must re-open the sheet with the pasted text intact:
+  // the confirm close's teardown timer (185 ms) must not wipe the reopen
+  await ev('document.querySelector(\'.modal [data-act="cancel"]\').click()');
+  await sleep(400);
+  ok(await ev('(function(){var t=document.querySelector("#imp-text");return !!t&&t.value.indexOf("verse-memorizer")>=0;})()'),
+    'confirm-cancel re-opens the import sheet with the pasted text');
+  await ev('document.querySelector(\'[data-act="ok"]\').click()');
+  await sleep(300);
+  ok(await bodyHas('Restore 2 verses'), 're-armed confirm appears again for the second attempt');
   await ev('document.querySelector(\'[data-act="ok"]\').click()');
   await sleep(500);
   const st6 = await ev('JSON.parse(localStorage.getItem("vm_state_v1"))');
