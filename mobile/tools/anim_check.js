@@ -161,10 +161,18 @@ async function main() {
   await ev('location.reload()');
   await sleep(2500);
 
-  console.log('\n== 1. tab slide-in (slideInNext + leaving slideOut) ==');
+  console.log('\n== 1. tab slide-in (slideInNext + leaving slideOut + highlight glide) ==');
   await captureScenario('tab-slide-in', async () => {
     await ev('document.querySelector(\'#bottombar [data-tab="today"]\').click()');
-    return freeze();
+    const found = await freeze();
+    // the committed tab change must carry the one-beat glide: the pill's
+    // transform and every tab's --hl intensity transition as one piece.
+    const names = (found || []).map(a => a.name);
+    ok(names.indexOf('transform') >= 0 && names.indexOf('--hl') >= 0,
+      'tab highlight glides with the transfer (transform + --hl transitions live)');
+    ok(await ev('document.querySelector("#bottombar").classList.contains("gliding")'),
+      'one-beat gliding class present during the transfer');
+    return found;
   });
 
   console.log('\n== 2. tab slide-back (slideInPrev) ==');

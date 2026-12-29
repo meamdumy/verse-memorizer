@@ -46,7 +46,7 @@ async function main() {
 
   console.log('== install & launch ==');
   const inst = adbText('install', '-r', APK);
-  ok(/success/i.test(inst), 'apk installed (' + (inst.match(/Success.*$/) || ['?'])[0].slice(0, 40) + ')');
+  ok(/success/i.test(inst), 'apk installed (' + (inst.match(/success.*$/im) || ['?'])[0].slice(0, 40) + ')');
   // wipe WebView storage so every run is a deterministic first run
   adbText('shell', 'pm', 'clear', PKG);
   adbText('shell', 'am', 'start', '-n', PKG + '/.MainActivity');
@@ -70,6 +70,15 @@ async function main() {
 
   const ws = new WebSocket(target.webSocketDebuggerUrl);
   let id = 0; const pending = new Map();
+  // A dead device must fail loudly, not exit 0 with an empty event loop:
+  // pending ws promises never settle once the socket closes. The root-exit
+  // test finishes the app on purpose — after that the close is expected.
+  let appExited = false;
+  ws.addEventListener('close', function () {
+    if (appExited) { console.log('  (devtools closed after the intentional app exit)'); return; }
+    console.log('  FAIL devtools connection closed mid-suite (device or app died)');
+    process.exit(1);
+  });
   const consoleErrors = [];
   ws.addEventListener('message', ev => {
     const m = JSON.parse(ev.data);
@@ -134,6 +143,54 @@ async function main() {
   ok(await ev('document.querySelector("#bottombar .bbtn").getAttribute("data-tab") === "home" && document.querySelector(\'#bottombar [data-tab="home"]\').classList.contains("on")'), 'Home tab leftmost and active');
   await shot('home', true);
 
+  console.log('\n== edge-to-edge (no letterbox bands) ==');
+  const e2e = await ev(`(function () {
+    var app = document.getElementById("app");
+    var bb = document.getElementById("bottombar");
+    return {
+      padTop: parseFloat(getComputedStyle(app).paddingTop),
+      appTop: Math.round(app.getBoundingClientRect().top),
+      innerH: window.innerHeight,
+      barBottom: bb ? Math.round(bb.getBoundingClientRect().bottom) : -1
+    };
+  })()`);
+  ok(e2e.appTop === 0, 'app canvas starts at the very top of the window');
+  ok(e2e.padTop > 12, 'top safe-area inset is consumed by the page (' + e2e.padTop + 'px padding-top)');
+  ok(Math.abs(e2e.barBottom - e2e.innerH) <= 1, 'bottom bar reaches the window bottom (canvas is full-bleed)');
+
+  console.log('\n== keyboard under edge-to-edge (IME lifts the chrome, not the window) ==');
+  await ev('document.querySelector(\'#bottombar [data-tab="add"]\').click()');
+  await sleep(700);
+  const rp = JSON.parse(await ev('(function(){var i=document.querySelector("#ref-search");var r=i.getBoundingClientRect();return JSON.stringify({x:(r.left+r.right)/2,y:(r.top+r.bottom)/2,dpr:window.devicePixelRatio});})()'));
+  // A genuine input-pipeline tap: CDP-injected touches focus the field, but
+  // the soft keyboard only reliably shows for real input events.
+  const tap = () => adbText('shell', 'input', 'tap', String(Math.round(rp.x * rp.dpr)), String(Math.round(rp.y * rp.dpr)));
+  const imeNow = async () => await ev('parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--ime"))||0');
+  tap();
+  let imeV = 0;
+  for (let i = 0; i < 12 && imeV <= 100; i++) { await sleep(400); imeV = await imeNow(); }
+  if (imeV <= 100) { // one retry: cold IME attach can lag on first tap
+    tap();
+    for (let i = 0; i < 12 && imeV <= 100; i++) { await sleep(400); imeV = await imeNow(); }
+  }
+  await sleep(500); // let the page centre the focused field above the keys
+  const kp = JSON.parse(await ev(`(function(){
+    var i=document.querySelector("#ref-search");var r=i.getBoundingClientRect();
+    var t=document.querySelector("#bottombar .bbtn").getBoundingClientRect();
+    var ime=parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--ime"))||0;
+    return JSON.stringify({ime:ime,active:document.activeElement?document.activeElement.id:"",inputBottom:Math.round(r.bottom),tabBottom:Math.round(t.bottom),innerH:window.innerHeight});
+  })()`));
+  ok(kp.active === 'ref-search', 'input focused by a real tap');
+  ok(kp.ime > 100, 'shell reports the IME height to the page (' + Math.round(kp.ime) + 'px)');
+  ok(kp.inputBottom <= kp.innerH - kp.ime + 2, 'focused input stays above the keyboard (' + kp.inputBottom + ' <= ' + Math.round(kp.innerH - kp.ime) + ')');
+  ok(kp.tabBottom <= kp.innerH - kp.ime + 2, 'bottom bar tabs ride above the keyboard');
+  await shot('keyboard', true);
+  adbText('shell', 'input', 'keyevent', '4'); // BACK hides the IME
+  await sleep(900);
+  // restore the Home tab so the next section starts from the app root
+  await ev('document.querySelector(\'#bottombar [data-tab="home"]\').click()');
+  await sleep(700);
+
   console.log('\n== dynamic pager swipe (screens follow the finger, highlight reacts at commit) ==');
   const glideRest = await ev('(function(){var g=document.querySelector(".tabglide");return g?g.style.transform:"";})()');
   await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 300, y: 400 }] });
@@ -191,7 +248,7 @@ async function main() {
   await ev('document.querySelector("[data-theme-opt=\'dark\']").click()');
   await sleep(600);
   ok(await ev('document.documentElement.getAttribute("data-theme") === "dark"'), 'dark theme applied in APK');
-  ok(await ev('document.querySelector("meta[name=\'theme-color\']").content === "#12141d"'), 'theme-color meta mirrors dark (status bar bridge input)');
+  ok(await ev('document.querySelector("meta[name=\'theme-color\']").content === "#14141d"'), 'theme-color meta mirrors dark (status bar bridge input)');
   await ev('document.querySelector("[data-theme-opt=\'amoled\']").click()');
   await sleep(500);
   ok(await ev('document.documentElement.getAttribute("data-theme") === "amoled"'), 'AMOLED theme applied in APK');
@@ -277,6 +334,32 @@ async function main() {
   await sleep(800);
   ok(await ev('(function(){var a=document.getElementById("app");return !!a && (a.textContent.indexOf("Today\\u2019s practice") >= 0 || !!a.querySelector("#skip-all, .ventry, .celebrate"));})()'),
     'back from settings returns to the previous page (Today)');
+
+  console.log('\n== hardware / gesture back (predictive-back routing) ==');
+  await ev('document.querySelector(\'#bottombar [data-tab="home"]\').click()');
+  await sleep(600);
+  // Push a real sub-screen: the settings tile is a push destination, while
+  // Home's first tile ("Today's practice") is a tab — tapping a tab resets
+  // the stack instead of pushing, leaving no entry for back to walk.
+  await ev('document.querySelector(\'#app [data-go="settings"]\').click()');
+  await sleep(700);
+  ok(await ev('!!document.querySelector("#nav-back")'), 'sub-screen open (hardware-back has a stack to walk)');
+  adbText('shell', 'input', 'keyevent', '4');
+  await sleep(130);
+  ok(await ev('(function(){var s=document.querySelector("#app .screen");return !!s&&s.getAnimations().some(function(a){var n=a.animationName||"";return n==="slideInPrev"||n==="screenIn";});})()'),
+    'system back animates the return with the direction-aware slide');
+  for (let i = 0; i < 10; i++) { if (await ev('!document.querySelector(".screen.leaving")')) break; await sleep(300); }
+  ok(await activeTab() === 'home', 'system back from a sub-screen lands on Home');
+  appExited = true; // the next back sits at the app root: the shell must finish()
+  adbText('shell', 'input', 'keyevent', '4');
+  let left = false;
+  for (let i = 0; i < 10 && !left; i++) {
+    await sleep(400);
+    const m = /mResumedActivity:.*$/.exec(await adbText('shell', 'dumpsys', 'activity', 'activities'));
+    left = !m || m[0].indexOf('versememorizer') < 0;
+  }
+  ok(left, 'back at the app root leaves the app (standard Android)');
+  await shot('after-exit'); // adb screencap — the page is gone, CDP is not
 
   console.log('\n== console health ==');
   const realErrors = consoleErrors.filter(e => !/favicon|devtools/i.test(e));

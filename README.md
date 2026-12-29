@@ -51,14 +51,21 @@ dependent.
 
 ```
 npm run apk        # build dist/VerseMemorizer.apk (needs JDK + Android SDK build-tools 36.1)
-npm run apk:check  # install on a booted emulator, run 37 on-device assertions, capture screenshots
-node tools/anim_check.js  # mobile frame-by-frame animation audit (390×844, 16 checks)
+npm run apk:check  # install on a booted emulator, run 48 on-device assertions, capture screenshots
+node tools/anim_check.js  # mobile frame-by-frame animation audit (390×844, 18 checks)
 node tools/make_reels.js  # assemble mobile/tools/anim-reels GIFs + contact sheets
 ```
 
-The APK is a thin offline WebView shell around the same single-file app: hardware back
-routes through WebView history (so the leave-practice confirm keeps working), and the
-app's theme color is mirrored onto the native status bar. Signed with `android/vm.keystore`
+The APK is a thin offline WebView shell around the same single-file app: it runs
+edge-to-edge (transparent system bars — the page paints behind them and consumes
+the shell-computed safe-area insets, because WebView's own `env()` reports 0) and
+handles the keyboard without resizing the window (`adjustResize` does not mix
+with edge-to-edge on API 30+, and a resize reallocates the render surface, which
+a software-rendered guest hates): the shell pushes the keyboard height as an
+`--ime` inset, the page's chrome rides above the keys and the focused field is
+centred in the visible area. Hardware/gesture back routes through WebView
+history with the system predictive-back API opted in (API 33+), so the
+leave-practice confirm keeps working. Signed with `android/vm.keystore`
 (self-signed, fine for sideloading).
 
 ## Quality gates
@@ -69,25 +76,25 @@ app's theme color is mirrored onto the native status bar. Signed with `android/v
   progress-bar fill, focus ring, streak pop, theme crossfade, hover/press states)
   and verifies the `prefers-reduced-motion` guard collapses durations, zeroes
   stagger delays, keeps dots visible and preserves the current-dot emphasis.
-- Mobile: 357 unit + 98 browser (390×844 touch emulation, incl. a hit-tested
+- Mobile: 358 unit + 101 browser (390×844 touch emulation, incl. a hit-tested
   swipe matrix: every tab swipes back and forth at neutral and form-control
   heights, plus dynamic pager mid-drag with screens-only finger tracking,
-  reactive tab-highlight pill (instant snap, highlight stays on the source
-  tab mid-drag and reacts at release before the screens settle), back
-  routing, AMOLED assertions) + 16 animation (tab slides in/out, toast in/out,
-  bottom-sheet in/out, staggered round dots, wrong-answer shake, progress-bar
-  entrance + live width transition, gated streak pop, theme crossfade, focus
-  ring, reduced-motion guard) + 7 PWA-http — green.
-- APK: 37 on-device checks (first-run flow, dynamic pager swipe with
-  finger-following screens, reactive highlight that snaps at commit,
-  back routing
-  sub-screen→Home and Settings→previous-page, stacked settings rows, no
-  horizontal overflow, per-tab swipe matrix through the real WebView input
-  pipeline, theme/status-bar sync incl. AMOLED true black, localStorage
-  persistence, zero console errors) — green on the v2.2.2 assets. The v3.0
-  APK (version-code 7) carries the verified single-file build through the same
-  unchanged shell; on-device re-verification is pending until an emulator is
-  available (none in this environment).
+  the one-beat tab-highlight glide (raw mid-drag, eased on the committed
+  change), back routing, AMOLED assertions) + 18 animation (tab slides in/out
+  with the highlight glide, toast in/out, bottom-sheet in/out, staggered round
+  dots, wrong-answer shake, progress-bar entrance + live width transition,
+  gated streak pop, theme crossfade, focus ring, reduced-motion guard) + 7
+  PWA-http — green.
+- APK: 48 on-device checks on an Android 34 emulator (first-run flow,
+  edge-to-edge canvas with the safe-area insets consumed by the page, keyboard
+  lift above the IME with the bottom bar riding the keys, dynamic pager swipe
+  with finger-following screens and the highlight gliding at commit, hardware/
+  gesture back routing incl. root-exit, sub-screen→Home and Settings→previous-
+  page slides, stacked settings rows, no horizontal overflow, per-tab swipe
+  matrix through the real WebView input pipeline, theme/status-bar sync incl.
+  AMOLED true black, localStorage persistence incl. the AMOLED theme, zero
+  console errors) — green on the v3.1 assets (version-code 8, versionName
+  3.1.0), verified on a headless pixel_5 / android-34 emulator.
 - Both UI builds and the APK went through a 1–10 scoring loop (beauty, intuitiveness,
   functionality, optimization, personalization, animations) to all-10s.
 
@@ -142,3 +149,21 @@ mobile/tools/anim_check.js (16 frame-scrubbed checks at 390×844) and recorded
 as looping GIFs + contact sheets in mobile/tools/anim-reels. Gates: 357 unit +
 98 browser + 16 animation + 7 PWA-http, all green; the UI went through the
 1–10 scoring loop to all-10s.
+
+v3.1 (mobile): the stretch/letterbox fix and a complete back system. The
+WebView window now runs edge-to-edge with transparent system bars (the page
+paints behind them); because WebView's `env(safe-area-inset-*)` reports 0 on
+device, the shell computes the real insets and feeds them to the page through
+`--sat`/`--sab` custom properties. `adjustResize` does not mix with
+edge-to-edge on API 30+, so the shell shrinks the window above the keyboard —
+the viewport follows, the focused field stays visible and the bottom bar rides
+the keys. The tab highlight gained its animated beat: raw mid-drag (it is the
+state, never the finger), eased on the committed change, in step with the
+screen slide. Back now behaves like stock Android: every forward push and back
+path slides direction-aware, hardware/gesture back walks the stack, settings
+returns to its origin, root back exits, and the system predictive-back API is
+opted in (API 33+). Also fixed: the AMOLED theme reverted to System on restart
+(persistence whitelist), AMOLED status-bar icons were dark-on-black (luminance-
+chosen icon brightness now), and a pre-paint theme script kills the light flash
+for dark/AMOLED users. Gates: 358 unit + 101 browser + 18 animation + 7
+PWA-http + 48 on-device, all green; verified on an android-34 emulator.

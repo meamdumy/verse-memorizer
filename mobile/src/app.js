@@ -130,7 +130,6 @@
   // -------------------------------------------------------------- navigation
   var nav = [{ screen: 'boot', params: {} }];
   var navIndex = 0;
-  var suppressPop = false;
 
   function current() { return nav[navIndex]; }
 
@@ -139,7 +138,9 @@
     nav.push({ screen: screen, params: params || {} });
     navIndex++;
     try { history.pushState({ vm: navIndex }, ''); } catch (e) { /* file:// etc. */ }
-    render();
+    // Forward push slides in from the right (the outgoing screen leaves left),
+    // so every back path's slide-in-from-the-left mirrors a real entry.
+    renderSlide(1);
   }
   function goReplace(screen, params) {
     nav[navIndex] = { screen: screen, params: params || {} };
@@ -151,9 +152,13 @@
   }
 
   window.addEventListener('popstate', function () {
-    if (suppressPop) { suppressPop = false; return; }
     if (navIndex <= 0) {
-      // Root of the app: keep the app alive instead of leaving.
+      // Root of the app: standard Android — back leaves. The APK shell is
+      // asked to finish; plain browsers keep the old swallow-and-stay.
+      if (window.Android && window.Android.exitApp) {
+        try { window.Android.exitApp(); } catch (e) {}
+        return;
+      }
       try { history.pushState({ vm: 0 }, ''); } catch (e) {}
       return;
     }
@@ -162,7 +167,7 @@
       // Settings is the exception: back returns to the page it was opened from.
       navIndex--;
       if (current().screen !== 'practice') practice = null;
-      render();
+      renderSlide(-1); // mirrors the forward slide-in: the page lands from the left
       return;
     }
     if (cur.screen === 'practice' && practiceUnsaved()) {
@@ -273,17 +278,28 @@
       b.classList.toggle('on', on2);
       if (on2) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
-    // REACTIVE highlight: the pill snaps to the active tab and every tab's
-    // highlight intensity is rewritten raw the instant the tab state changes
-    // — no glide, no crossfade, nothing that trails the transfer. The screen
-    // transition keeps its own motion; the highlight simply reacts.
+    // HIGHLIGHT TRANSITION: the pill and every tab's highlight intensity are
+    // raw during a pager drag (the highlight is the state, it never chases the
+    // finger), but when a commit changes the active tab — tap, pager release,
+    // back routing — both glide with the screen's own easing for one beat
+    // (.28s, in step with the .3s screen slide) and then go raw again.
     if (hide || !active) return;
+    var moved = lastGlideScreen !== null && lastGlideScreen !== active;
+    if (moved && !reducedMotion()) {
+      bottomBar.classList.add('gliding');
+      if (glideTransT) clearTimeout(glideTransT);
+      glideTransT = setTimeout(function () {
+        glideTransT = null;
+        if (bottomBar) bottomBar.classList.remove('gliding');
+      }, 340);
+    }
     placeGlide(active);
     syncHL();
   }
 
   // ------------------------------------------ reactive tab-highlight pill
   var lastGlideScreen = null;
+  var glideTransT = null;
   function glideEl() { return bottomBar ? $('.tabglide', bottomBar) : null; }
   function glideRect(screen) {
     if (!bottomBar || !screen) return null;
@@ -291,7 +307,9 @@
     if (!btn) return null;
     return { left: btn.offsetLeft, width: btn.offsetWidth };
   }
-  // Raw placement — the pill has no transition, it IS the state.
+  // Raw placement by default — the pill IS the state. With #bottombar.gliding
+  // (added for one beat around a committed tab change) the CSS transition
+  // turns the same write into an eased glide in step with the screen slide.
   function placeGlide(screen) {
     var gl = glideEl();
     var r = glideRect(screen);
@@ -304,11 +322,26 @@
     if (lastGlideScreen && bottomBar && bottomBar.style.display !== 'none') placeGlide(lastGlideScreen);
   });
 
+  // IME lift: the shell pushes the keyboard height as --ime while it is shown
+  // (the window itself never resizes — resizing reallocates the render
+  // surface, which a software-rendered guest hates). Centre the focused field
+  // in the visible area above the keys so typing stays visible on every
+  // screen; the bottom bar and page padding already ride on --ime.
+  function imeLift() {
+    var el = document.activeElement;
+    if (!el || !/INPUT|TEXTAREA|SELECT/.test(el.tagName || '')) return;
+    var ime = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ime'));
+    if (!(ime > 0)) return;
+    try { el.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' }); }
+    catch (e) { try { el.scrollIntoView(false); } catch (e2) { /* older webview */ } }
+  }
+  document.addEventListener('focusin', function () { setTimeout(imeLift, 260); });
+
   // ------------------------------------- reactive per-tab highlight (--hl)
   // The highlight intensity is a per-button custom property the CSS mixes
-  // into the label/icon color. There is no transition on it: syncHL()
-  // rewrites every tab's value raw whenever the tab state changes, so the
-  // color reacts as one piece with the pill — both snap with the state.
+  // into the label/icon color. Raw by default (it IS the state); with
+  // #bottombar.gliding the registered property transitions, so a committed
+  // tab change crossfades every tab's color as one piece with the pill glide.
   function setHL(screen, v) {
     if (!bottomBar || !screen) return;
     var b = bottomBar.querySelector('[data-tab="' + screen + '"]');

@@ -4,13 +4,32 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="Verse Memorizer — memorize Bible verses with gentle daily spaced repetition. BSB &amp; WEB, offline, no account.">
-<meta name="theme-color" content="#141622">
+<meta name="theme-color" content="#f2f1ee">
 <meta name="color-scheme" content="light dark">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Verse Memorizer</title>
 <link rel="icon" href="data:,">
+<script>
+/* Pre-paint theme: apply the saved theme + text size before the first paint so
+   dark/AMOLED users never see a light flash. Mirrors applyTheme()'s resolution;
+   the app re-applies it at boot. */
+(function () {
+  try {
+    var s = JSON.parse(localStorage.getItem('vm_state_v1') || '{}');
+    var set = (s && s.settings) || {};
+    var mode = set.theme;
+    var dark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    var r = mode === 'amoled' ? 'amoled' : (mode === 'dark' || (mode === 'system' && dark)) ? 'dark' : 'light';
+    var el = document.documentElement;
+    el.setAttribute('data-theme', r);
+    el.setAttribute('data-textsize', ['small', 'normal', 'large'].indexOf(set.textSize) >= 0 ? set.textSize : 'normal');
+    var m = document.querySelector('meta[name="theme-color"]');
+    if (m) m.setAttribute('content', r === 'amoled' ? '#000000' : r === 'dark' ? '#14141d' : '#f2f1ee');
+  } catch (e) { /* first run or private mode: the light default stands */ }
+})();
+</script>
 <style>
 /* =============================================================
    Verse Memorizer v3 — "Vesper" design language (mobile)
@@ -29,6 +48,13 @@
   --shadow-2: 0 2px 6px rgba(24,22,16,.08), 0 14px 34px rgba(24,22,16,.13);
   --ease: cubic-bezier(.22,.9,.3,1);
   --verse-scale: 1;
+  /* Safe-area baselines: env() wherever the browser reports it; the APK shell
+     overrides --sat/--sab inline with the real system-bar insets (WebView's
+     env() reports 0 there) and adds --ime while the keyboard is shown. See
+     android/bridge.html + MainActivity. */
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --ime: 0px;
 }
 html[data-theme="light"], html:not([data-theme="dark"]){
   color-scheme: light;
@@ -163,7 +189,7 @@ body::before{
   content:""; position:fixed; inset:0; z-index:-1; pointer-events:none;
   background: var(--bg-grad);
 }
-#app{ max-width: 640px; margin: 0 auto; padding: 12px 14px calc(86px + env(safe-area-inset-bottom, 0px)); position: relative; overflow-x: clip; }
+#app{ max-width: 640px; margin: 0 auto; padding: calc(12px + var(--sat)) 14px calc(86px + var(--sab) + var(--ime)); position: relative; overflow-x: clip; }
 
 /* ---------- top bar ---------- */
 .topbar{
@@ -215,7 +241,7 @@ html.theming, html.theming *, html.theming *::before, html.theming *::after{
 @keyframes slideInNext{ from{ opacity:0; transform: translateX(100%);} to{ opacity:1; transform:none;} }
 @keyframes slideInPrev{ from{ opacity:0; transform: translateX(-100%);} to{ opacity:1; transform:none;} }
 .screen.leaving{
-  position:absolute; top:12px; left:14px; right:14px; margin:0;
+  position:absolute; top:calc(12px + var(--sat)); left:14px; right:14px; margin:0;
   pointer-events:none; z-index:2;
   animation: slideOut .3s var(--ease) both;
 }
@@ -228,7 +254,7 @@ html.theming, html.theming *, html.theming *::before, html.theming *::after{
 #app.pager-drag{ min-height:100vh; }
 #app.pager-drag .screen{
   position:absolute; top:0; left:0; right:0; margin:0;
-  padding:12px 14px 0; animation:none;
+  padding:calc(12px + var(--sat)) 14px 0; animation:none;
 }
 #app.pager-drag .screen.pager-new{ z-index:1; will-change:transform; }
 .card{
@@ -608,21 +634,22 @@ html[data-theme="dark"] .toast{ background: var(--surface-3); color: var(--ink);
   position: fixed; left:0; right:0; bottom:0; z-index:60;
   display:flex; gap:2px;
   background: var(--surface); border-top:1px solid var(--line);
-  padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+  padding: 6px 8px calc(6px + var(--sab) + var(--ime));
   box-shadow: 0 -8px 28px rgba(20,18,12,.12);
 }
 html[data-theme="dark"] #bottombar, html[data-theme="amoled"] #bottombar{ box-shadow: 0 -8px 28px rgba(0,0,0,.45); }
-/* REACTIVE tab highlight: the pill and the per-tab label/icon color snap
-   instantly to the active tab the moment the tab state changes — the
-   highlight reacts to state, it never trails the transfer with its own
-   animation. The screen transition keeps the motion ("the rest" stays
-   dynamic). Per-tab intensity is the registered custom property --hl
-   (0%..100%); the label/icon color mixes between idle ink and accent at
-   that level, and JS writes it raw on every state change. .bbtn.on carries
-   a11y state only. */
+/* Tab highlight — state first, one animated beat. The pill (.tabglide) and
+   every tab's label/icon color are raw writes by default: mid-drag the
+   highlight IS the state and never chases the finger. When a committed tab
+   change lands (tap, pager release, back routing) JS adds #bottombar.gliding
+   for one beat: those same writes then transition (.28s, the screen's own
+   easing, in step with the .3s slide) before going raw again. Per-tab
+   intensity is the registered custom property --hl (0%..100%); the color
+   mixes between idle ink and accent at that level. .bbtn.on carries a11y
+   state only. */
 @property --hl{ syntax: '<percentage>'; inherits: false; initial-value: 0%; }
 .tabglide{
-  position:absolute; left:0; top:6px; bottom:calc(6px + env(safe-area-inset-bottom, 0px));
+  position:absolute; left:0; top:6px; bottom:calc(6px + var(--sab) + var(--ime));
   width:0; border-radius:13px; background: var(--accent-soft);
   pointer-events:none; z-index:0;
   will-change: transform;
@@ -643,12 +670,18 @@ html[data-theme="dark"] #bottombar, html[data-theme="amoled"] #bottombar{ box-sh
   .bbtn.on{ color: var(--accent); }
 }
 .bbtn:active{ transform: scale(.94); }
+/* One-beat glide on a committed tab change: the pill and the per-tab highlight
+   intensity (--hl, a registered property) transition with the screen's easing.
+   Absent this class every write stays raw — mid-drag the highlight is the
+   state and never trails the finger. */
+#bottombar.gliding .tabglide{ transition: transform .28s var(--ease); }
+#bottombar.gliding .bbtn{ transition: --hl .28s var(--ease), background .15s, transform .12s var(--ease); }
 @media (max-width: 640px){
   /* dialogs become bottom sheets — thumb-friendly, one-handed */
   .modal{
     left:0; right:0; top:auto; bottom:0; transform:none;
     width:100%; max-width:none; border-radius: 22px 22px 0 0;
-    padding: 22px 20px calc(20px + env(safe-area-inset-bottom, 0px));
+    padding: 22px 20px calc(20px + var(--sab));
     animation: sheetIn .26s var(--ease);
   }
   @keyframes sheetIn{ from{ opacity:0; transform: translateY(40%);} to{ opacity:1; transform: translateY(0);} }
@@ -658,7 +691,7 @@ html[data-theme="dark"] #bottombar, html[data-theme="amoled"] #bottombar{ box-sh
     content:""; display:block; width:44px; height:4px; border-radius:99px;
     background: var(--line-strong); margin: -8px auto 14px;
   }
-  #toast-root{ bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
+  #toast-root{ bottom: calc(86px + var(--sab)); }
   .seg button{ padding: 10px 18px; }
   /* settings rows with a wide segmented control stack vertically on phones */
   .settingrow.stack{ flex-direction:column; align-items:stretch; gap:10px; }
@@ -1212,7 +1245,7 @@ const VMCore = (function () {
 
   function defaultSettings() {
     return {
-      theme: 'system',        // system | light | dark
+      theme: 'system',        // system | light | dark | amoled
       textSize: 'normal',     // small | normal | large
       notifEnabled: true,
       notifHour: 7,
@@ -1267,7 +1300,7 @@ const VMCore = (function () {
     const d = defaultSettings();
     if (!s || typeof s !== 'object') return d;
     const out = {
-      theme: ['system', 'light', 'dark'].indexOf(s.theme) >= 0 ? s.theme : d.theme,
+      theme: ['system', 'light', 'dark', 'amoled'].indexOf(s.theme) >= 0 ? s.theme : d.theme,
       textSize: ['small', 'normal', 'large'].indexOf(s.textSize) >= 0 ? s.textSize : d.textSize,
       notifEnabled: s.notifEnabled === undefined ? d.notifEnabled : !!s.notifEnabled,
       notifHour: clampInt(s.notifHour, 0, 23, d.notifHour),
@@ -1502,7 +1535,6 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
   // -------------------------------------------------------------- navigation
   var nav = [{ screen: 'boot', params: {} }];
   var navIndex = 0;
-  var suppressPop = false;
 
   function current() { return nav[navIndex]; }
 
@@ -1511,7 +1543,9 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
     nav.push({ screen: screen, params: params || {} });
     navIndex++;
     try { history.pushState({ vm: navIndex }, ''); } catch (e) { /* file:// etc. */ }
-    render();
+    // Forward push slides in from the right (the outgoing screen leaves left),
+    // so every back path's slide-in-from-the-left mirrors a real entry.
+    renderSlide(1);
   }
   function goReplace(screen, params) {
     nav[navIndex] = { screen: screen, params: params || {} };
@@ -1523,9 +1557,13 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
   }
 
   window.addEventListener('popstate', function () {
-    if (suppressPop) { suppressPop = false; return; }
     if (navIndex <= 0) {
-      // Root of the app: keep the app alive instead of leaving.
+      // Root of the app: standard Android — back leaves. The APK shell is
+      // asked to finish; plain browsers keep the old swallow-and-stay.
+      if (window.Android && window.Android.exitApp) {
+        try { window.Android.exitApp(); } catch (e) {}
+        return;
+      }
       try { history.pushState({ vm: 0 }, ''); } catch (e) {}
       return;
     }
@@ -1534,7 +1572,7 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
       // Settings is the exception: back returns to the page it was opened from.
       navIndex--;
       if (current().screen !== 'practice') practice = null;
-      render();
+      renderSlide(-1); // mirrors the forward slide-in: the page lands from the left
       return;
     }
     if (cur.screen === 'practice' && practiceUnsaved()) {
@@ -1645,17 +1683,28 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
       b.classList.toggle('on', on2);
       if (on2) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
-    // REACTIVE highlight: the pill snaps to the active tab and every tab's
-    // highlight intensity is rewritten raw the instant the tab state changes
-    // — no glide, no crossfade, nothing that trails the transfer. The screen
-    // transition keeps its own motion; the highlight simply reacts.
+    // HIGHLIGHT TRANSITION: the pill and every tab's highlight intensity are
+    // raw during a pager drag (the highlight is the state, it never chases the
+    // finger), but when a commit changes the active tab — tap, pager release,
+    // back routing — both glide with the screen's own easing for one beat
+    // (.28s, in step with the .3s screen slide) and then go raw again.
     if (hide || !active) return;
+    var moved = lastGlideScreen !== null && lastGlideScreen !== active;
+    if (moved && !reducedMotion()) {
+      bottomBar.classList.add('gliding');
+      if (glideTransT) clearTimeout(glideTransT);
+      glideTransT = setTimeout(function () {
+        glideTransT = null;
+        if (bottomBar) bottomBar.classList.remove('gliding');
+      }, 340);
+    }
     placeGlide(active);
     syncHL();
   }
 
   // ------------------------------------------ reactive tab-highlight pill
   var lastGlideScreen = null;
+  var glideTransT = null;
   function glideEl() { return bottomBar ? $('.tabglide', bottomBar) : null; }
   function glideRect(screen) {
     if (!bottomBar || !screen) return null;
@@ -1663,7 +1712,9 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
     if (!btn) return null;
     return { left: btn.offsetLeft, width: btn.offsetWidth };
   }
-  // Raw placement — the pill has no transition, it IS the state.
+  // Raw placement by default — the pill IS the state. With #bottombar.gliding
+  // (added for one beat around a committed tab change) the CSS transition
+  // turns the same write into an eased glide in step with the screen slide.
   function placeGlide(screen) {
     var gl = glideEl();
     var r = glideRect(screen);
@@ -1676,11 +1727,26 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
     if (lastGlideScreen && bottomBar && bottomBar.style.display !== 'none') placeGlide(lastGlideScreen);
   });
 
+  // IME lift: the shell pushes the keyboard height as --ime while it is shown
+  // (the window itself never resizes — resizing reallocates the render
+  // surface, which a software-rendered guest hates). Centre the focused field
+  // in the visible area above the keys so typing stays visible on every
+  // screen; the bottom bar and page padding already ride on --ime.
+  function imeLift() {
+    var el = document.activeElement;
+    if (!el || !/INPUT|TEXTAREA|SELECT/.test(el.tagName || '')) return;
+    var ime = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ime'));
+    if (!(ime > 0)) return;
+    try { el.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' }); }
+    catch (e) { try { el.scrollIntoView(false); } catch (e2) { /* older webview */ } }
+  }
+  document.addEventListener('focusin', function () { setTimeout(imeLift, 260); });
+
   // ------------------------------------- reactive per-tab highlight (--hl)
   // The highlight intensity is a per-button custom property the CSS mixes
-  // into the label/icon color. There is no transition on it: syncHL()
-  // rewrites every tab's value raw whenever the tab state changes, so the
-  // color reacts as one piece with the pill — both snap with the state.
+  // into the label/icon color. Raw by default (it IS the state); with
+  // #bottombar.gliding the registered property transitions, so a committed
+  // tab change crossfades every tab's color as one piece with the pill glide.
   function setHL(screen, v) {
     if (!bottomBar || !screen) return;
     var b = bottomBar.querySelector('[data-tab="' + screen + '"]');

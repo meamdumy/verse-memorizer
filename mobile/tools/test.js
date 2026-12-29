@@ -591,6 +591,8 @@ section('state save/load round-trip');
   eq(st2.settings.theme, 'system', 'invalid theme → default');
   eq(st2.settings.notifHour, 23, 'notifHour 99 clamps to 23');
   eq(st2.settings.notifMin, 0, 'notifMin -5 clamps to 0');
+  store.setItem(C.STORAGE_KEY, JSON.stringify({ verses: {}, settings: { theme: 'amoled' } }));
+  eq(C.loadState(store).settings.theme, 'amoled', 'amoled theme survives reload (persistence whitelist)');
 }
 {
   const store = makeStorage();

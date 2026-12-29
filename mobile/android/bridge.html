@@ -1,13 +1,36 @@
 <script>
-/* APK glue (appended at package time): mirror the app's theme-color meta and
-   data-theme attribute onto the native status bar via the Android bridge. */
+/* APK glue (appended at package time): the window runs edge-to-edge and both
+   system bars are transparent — the page paints its own background behind
+   them. This mirrors the live theme-color meta to the native side purely to
+   pick status-bar icon brightness (light icons on light themes, dark icons
+   on dark themes — chosen by luminance, so AMOLED's true black gets white
+   icons instead of invisible dark ones). */
 (function () {
+  function bright(hex) {
+    var h = String(hex || '');
+    if (h.charAt(0) === '#') h = h.slice(1);
+    if (h.length === 3) h = h.charAt(0) + h.charAt(0) + h.charAt(1) + h.charAt(1) + h.charAt(2) + h.charAt(2);
+    if (h.length !== 6 || /[^0-9a-f]/i.test(h)) return true;
+    var n = parseInt(h, 16);
+    var r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    return (0.2126 * r + 0.7152 * g + 0.0722 * b) > 140;
+  }
+  /* Safe-area bridge: WebView's env(safe-area-inset-*) reports 0 on device, so
+     the Android shell computes the real system-bar insets (CSS px) and pushes
+     them in; --ime carries the keyboard height while it is shown. The page's
+     custom properties carry all three; the stylesheet baseline is env(), which
+     plain browsers do report. */
+  window.__vmInsets = function (topPx, bottomPx, imePx) {
+    var r = document.documentElement.style;
+    r.setProperty('--sat', (topPx || 0) + 'px');
+    r.setProperty('--sab', (bottomPx || 0) + 'px');
+    r.setProperty('--ime', (imePx || 0) + 'px');
+  };
   function push() {
     var m = document.querySelector('meta[name="theme-color"]');
     if (!m || !window.Android || !Android.setStatus) return;
-    var c = m.getAttribute('content') || '#f4efe4';
-    var dark = document.documentElement.getAttribute('data-theme') === 'dark';
-    Android.setStatus(c, !dark);
+    var c = m.getAttribute('content') || '#f2f1ee';
+    Android.setStatus(c, bright(c));
   }
   function boot() {
     push();
@@ -16,7 +39,7 @@
         attributes: true, attributeFilter: ['content', 'data-theme'],
         subtree: true, childList: true
       });
-    } catch (e) { /* older webview: static status bar only */ }
+    } catch (e) { /* older webview: default icons only */ }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();

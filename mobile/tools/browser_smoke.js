@@ -134,11 +134,17 @@ async function main() {
   ok(await ev('!document.querySelector(\'#bottombar [data-tab="browse"]\')'), 'Browse tab gone (merged into Add)');
   await ev('document.querySelector(\'#bottombar [data-tab="add"]\').click()');
   await sleep(100);
-  // REACTIVE check: 100ms after the tap — while the screen is still
-  // mid-slide — the highlight must ALREADY be fully on the destination
-  // (raw values, no crossfade, nothing trailing the transfer).
-  ok(await ev('(function(){function v(s){return parseFloat(getComputedStyle(document.querySelector(\'#bottombar [data-tab="\'+s+\'"]\')).getPropertyValue("--hl"));}return v("add") === 100 && v("home") === 0;})()'),
-    'tab highlight reacts instantly on tap (settled 100ms in, screen still sliding)');
+  // GLIDE check: 100ms after the tap — while the screen is still mid-slide —
+  // the highlight must be mid-transition (moving, not yet settled), and the
+  // bar must carry the one-beat .gliding class that enables the transition.
+  ok(await ev('(function(){function v(s){return parseFloat(getComputedStyle(document.querySelector(\'#bottombar [data-tab="\'+s+\'"]\')).getPropertyValue("--hl"));}var a=v("add"),h=v("home");return a > 20 && a < 100 && h > 0 && h < 80;})()'),
+    'tab highlight glides on tap (mid-transition 100ms in)');
+  ok(await ev('document.querySelector("#bottombar").classList.contains("gliding")'),
+    'bar carries the one-beat gliding class during the transfer');
+  ok(await ev('(function(){var b=document.querySelector(\'#bottombar [data-tab="add"]\');return b.getAnimations().some(function(a){return a.transitionProperty==="--hl"&&a.playState==="running";});})()'),
+    'destination tab carries a live --hl transition (glides, never snaps)');
+  ok(await ev('(function(){var g=document.querySelector("#bottombar .tabglide");return !!g&&g.getAnimations().some(function(a){return a.transitionProperty==="transform"&&a.playState==="running";});})()'),
+    'highlight pill carries a live transform transition (glides, never snaps)');
   await sleep(350);
   ok(await ev('(function(){function v(s){return parseFloat(getComputedStyle(document.querySelector(\'#bottombar [data-tab="\'+s+\'"]\')).getPropertyValue("--hl"));}return v("add") === 100 && v("home") === 0;})()'),
     'highlight settles fully on the tapped tab');

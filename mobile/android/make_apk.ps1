@@ -30,7 +30,7 @@ $bridge = Get-Content "$A\bridge.html" -Raw -Encoding UTF8
 if ($LASTEXITCODE) { throw "aapt2 compile" }
 & "$BT\aapt2.exe" link -o "$BUILD\base.apk" -I $AJ --manifest "$A\AndroidManifest.xml" `
   -A "$BUILD\assets" --java "$BUILD\gen" --min-sdk-version 26 --target-sdk-version 34 `
-  --version-code 7 --version-name 3.0.0 "$BUILD\res.zip"
+  --version-code 8 --version-name 3.1.0 "$BUILD\res.zip"
 if ($LASTEXITCODE) { throw "aapt2 link" }
 
 # 3. compile the shell against android.jar
