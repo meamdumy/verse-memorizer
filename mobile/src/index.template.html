@@ -294,8 +294,8 @@ html[data-textsize="small"]{ font-size: 14.5px; }
 html[data-textsize="normal"]{ font-size: 16px; }
 html[data-textsize="large"]{ font-size: 18px; }
 
-*{ box-sizing: border-box; }
-html, body{ margin: 0; padding: 0; }
+*{ box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body{ margin: 0; padding: 0; overscroll-behavior-y: contain; }
 body{
   font-family: var(--font-ui);
   background: var(--bg);
@@ -336,7 +336,9 @@ body::before{
   box-shadow: var(--shadow-1);
 }
 .iconbtn:hover{ border-color:var(--line-strong); color:var(--ink); }
-.iconbtn:active{ transform: scale(.94); }
+/* A designed press beat: without it the WebView's own square tap overlay
+   (teal on some OEM builds) is the only feedback and reads as a bug. */
+.iconbtn:active{ transform: scale(.94); background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 .iconbtn svg{ width:19px; height:19px; }
 .iconbtn:focus-visible, button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible,
 [tabindex]:focus-visible{
@@ -360,14 +362,23 @@ html.theming, html.theming *, html.theming *::before, html.theming *::after{
    (JS skips the overlay entirely; the global reduce rule below also flattens these). */
 .screen.slide-next{ animation: slideInNext .3s var(--ease) both; }
 .screen.slide-prev{ animation: slideInPrev .3s var(--ease) both; }
-@keyframes slideInNext{ from{ opacity:0; transform: translateX(100%);} to{ opacity:1; transform:none;} }
-@keyframes slideInPrev{ from{ opacity:0; transform: translateX(-100%);} to{ opacity:1; transform:none;} }
+/* Pure translation, no crossfade: two semi-transparent screens over
+   each other ghost their text into double-vision mid-slide (caught on a
+   real-device recording). Opaque panels passing over each other read
+   clean at any frame rate. */
+@keyframes slideInNext{ from{ transform: translateX(100%);} to{ transform:none; } }
+@keyframes slideInPrev{ from{ transform: translateX(-100%);} to{ transform:none; } }
 .screen.leaving{
   position:absolute; top:calc(12px + var(--sat)); left:14px; right:14px; margin:0;
-  pointer-events:none; z-index:2;
+  pointer-events:none; z-index:1; background: var(--bg);
   animation: slideOut .3s var(--ease) both;
 }
-@keyframes slideOut{ to{ opacity:0; transform: translateX(var(--slide-x, -100%)); } }
+/* The incoming panel rides above the outgoing one, opaque, so the slide
+   never shows two screens' text at once. */
+.screen.slide-next, .screen.slide-prev{
+  position:relative; z-index:2; background: var(--bg);
+}
+@keyframes slideOut{ to{ transform: translateX(var(--slide-x, -100%)); } }
 /* dynamic pager drag: while a horizontal gesture is locked, both the live
    screen and the neighbour preview go absolute + full-bleed so they can be
    translated together with the finger (seamless edge-to-edge pager). The
@@ -648,6 +659,7 @@ select.input{
 .checklist{
   max-height: min(46vh, 420px); overflow-y:auto; border:1px solid var(--line); border-radius: 14px;
   background: var(--surface-2); margin-top: 10px; -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
 }
 .checklist::-webkit-scrollbar{ width: 10px; }
 .checklist::-webkit-scrollbar-thumb{ background: var(--line-strong); border-radius: 99px; border: 3px solid var(--surface-2); }

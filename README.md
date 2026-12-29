@@ -233,7 +233,15 @@ current one: answering "Keep what's here" to the restore confirmation
 re-opens the import sheet with the pasted text, and the confirm's
 exit-animation teardown no longer wipes the reopened sheet on mobile
 (desktop was already protected by openModal's clearTimeout; the guard makes
-both builds uniform). Gates: 394 unit + 122 browser + 19 animation + 7
-PWA-http (desktop), 395 + 126 + 18 + 7 (mobile), 62 on-device re-verified
-with zero console errors; Lightpanda confirms the confirm-cancel path on
-both builds.
+both builds uniform). A real-device recording then caught three more UI
+flaws, all fixed: the WebView's square tap-highlight on icon buttons
+(transparent globally now, replaced by a designed crimson press beat),
+ghosted double-vision mid tab-slide (the crossfade replaced by opaque
+panels passing over each other), and rubber-band overscroll stretch
+(contained on the page and on the inner verse list). The APK identity
+moves with the release — version-code 10 / version-name 4.0.1 — and so do
+the package versions and the on-screen About line, which the on-device
+tripwire now pins. Gates: 394
+unit + 122 browser + 19 animation + 7 PWA-http (desktop), 395 + 126 + 18 + 7
+(mobile), 62 on-device re-verified with zero console errors; Lightpanda
+confirms the confirm-cancel path on both builds.
