@@ -7,9 +7,12 @@ Ships as a single self-contained HTML file (desktop + mobile) and an Android APK
 - Translations: **BSB & WEB** (public domain), 31,102 verses each, 66 books, embedded in the app.
 - Method: 11 stages × 5 rounds/day, one stage per day. Day 1 you just study the verse;
   days 2–11 hide 10% more each day; day 12+ is daily full-verse review.
-- Design language "Vesper" (v3.0, desktop + mobile): dusk-indigo accent + candlelight
-  brass on warm paper (light) / charcoal-indigo (dark / true-black AMOLED), serif
-  scripture with a brass rubric rule signature.
+- Design language "Sanguine" (v4.0, desktop + mobile): blood-crimson accent +
+  gold-leaf secondary on warm parchment (light) / oxblood charcoal (dark /
+  true-black AMOLED), serif scripture with a rubricated rule signature; streaks
+  rendered as lifeblood. A second palette, "Lapis" (ultramarine on paper /
+  midnight vault, gold-leaf kept), is a runtime dimension orthogonal to the
+  theme mode — icons, manifest and theme-color meta follow it.
   Desktop-native shell: static sidebar + topbar, master-detail My Verses, command
   palette (Ctrl/Cmd+K), keyboard shortcuts (T/V/A/B/S/H, `/`, `?`, Esc).
   Mobile-native shell: thumb-first bottom tabs, direction-aware pager swipe,
@@ -33,12 +36,18 @@ Each of `desktop/` and `mobile/` is standalone:
 
 ```
 node tools/build.js          # assemble dist/VerseMemorizer.html (data + core + UI)
-node tools/test.js           # 357-assertion headless unit suite (VMCore contract)
-node tools/browser_smoke.js  # CDP end-to-end flows in headless Chrome (95 checks)
+node tools/test.js           # headless unit suite, VMCore contract (360 desktop / 361 mobile)
+node tools/browser_smoke.js  # end-to-end flows in headless Firefox (108 desktop / 112 mobile)
 node tools/http_check.js     # PWA over http(s): SW + manifest checks
-node tools/anim_check.js     # frame-by-frame animation audit (19 checks, writes frames)
-node tools/shots.js          # review screenshots
+node tools/anim_check.js     # frame-by-frame animation audit (19/18 checks, writes frames)
+node tools/shots.js          # review screenshots (both palettes × all theme modes)
 ```
+
+Every harness drives Firefox (playwright-core) through `tools/fx.js`, a
+CDP-shaped shim that keeps the harness test bodies engine-agnostic (real
+Touch/TouchEvent constructors dispatched at `elementFromPoint`, real key
+events, media emulation with app-state carry-over). Chrome was retired in
+v4.0. Interactive site verification additionally runs through Lightpanda.
 
 Desktop animation review artifacts: `desktop/tools/anim-shots/` (scrubbed frames per
 motion moment, produced by `anim_check.js`) and `desktop/tools/anim-reels/` (looping
@@ -70,13 +79,14 @@ leave-practice confirm keeps working. Signed with `android/vm.keystore`
 
 ## Quality gates
 
-- Desktop: 357 unit + 95 browser + 19 animation + 7 PWA-http checks — green.
+- Desktop: 360 unit + 108 browser + 19 animation + 7 PWA-http checks — green
+  (all on Firefox since v4.0).
   The animation gate scrubs every motion moment (screen transitions, toast/modal/
   palette in **and** out, wrong-answer shake, staggered round-dot entrances,
   progress-bar fill, focus ring, streak pop, theme crossfade, hover/press states)
   and verifies the `prefers-reduced-motion` guard collapses durations, zeroes
   stagger delays, keeps dots visible and preserves the current-dot emphasis.
-- Mobile: 358 unit + 101 browser (390×844 touch emulation, incl. a hit-tested
+- Mobile: 361 unit + 112 browser (390×844 touch emulation on Firefox, incl. a hit-tested
   swipe matrix: every tab swipes back and forth at neutral and form-control
   heights, plus dynamic pager mid-drag with screens-only finger tracking,
   the one-beat tab-highlight glide (raw mid-drag, eased on the committed
@@ -94,9 +104,12 @@ leave-practice confirm keeps working. Signed with `android/vm.keystore`
   matrix through the real WebView input pipeline, theme/status-bar sync incl.
   AMOLED true black, localStorage persistence incl. the AMOLED theme, zero
   console errors) — green on the v3.1 assets (version-code 8, versionName
-  3.1.0), verified on a headless pixel_5 / android-34 emulator.
+  3.1.0), verified on a headless pixel_5 / android-34 emulator. The v4.0
+  assets were rebuilt as version-code 9 / 4.0.0 (Sanguine + Lapis, fixed
+  launcher icon); on-device re-verification is pending an emulator run.
 - Both UI builds and the APK went through a 1–10 scoring loop (beauty, intuitiveness,
-  functionality, optimization, personalization, animations) to all-10s.
+  functionality, optimization, personalization, animations) to all-10s; the
+  v4.0 Sanguine/Lapis work went through further passes on the same protocol.
 
 ## History
 
@@ -167,3 +180,25 @@ opted in (API 33+). Also fixed: the AMOLED theme reverted to System on restart
 chosen icon brightness now), and a pre-paint theme script kills the light flash
 for dark/AMOLED users. Gates: 358 unit + 101 browser + 18 animation + 7
 PWA-http + 48 on-device, all green; verified on an android-34 emulator.
+
+v4.0 (desktop + mobile): the "Sanguine" redesign — blood-crimson accent with a
+gold-leaf secondary on parchment / oxblood / true-black, rubricated scripture
+rule, streaks as lifeblood, rust/moss success-failure semantics. A second
+palette, "Lapis" (ultramarine on paper, midnight vault in dark/AMOLED,
+gold-leaf kept), is a runtime dimension orthogonal to theme mode
+(system/light/dark/AMOLED): a settings Palette row, palette commands and a
+help step make it discoverable; icons, manifest and theme-color meta repaint
+with the palette, and a pre-paint script restores both choices before first
+paint. All test harnesses were ported from headless Chrome to Firefox via
+tools/fx.js, a CDP-shaped shim over playwright-core (real Touch/TouchEvent
+constructors dispatched at elementFromPoint with hit-testing preserved, real
+key events so :focus-visible engages, media emulation that rebuilds the
+context and carries app state across; standard scrollbar properties added
+because Firefox ignores ::-webkit-scrollbar). Interactive site verification
+runs through Lightpanda. The Android launcher icon was fixed en route: the
+v2.0-era foreground had shipped as an opaque white square that hid the oxblood
+adaptive background layer — it is now a full-bleed Sanguine gradient rendered
+by the same Firefox pipeline (Firefox's playwright driver has no
+omitBackground, so the foreground carries its own background). Gates: 360
+unit + 108 browser + 19 animation + 7 PWA-http (desktop), 361 + 112 + 18 + 7
+(mobile), all green on Firefox; APK rebuilt at version-code 9 / 4.0.0.

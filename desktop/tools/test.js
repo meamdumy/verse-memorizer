@@ -593,6 +593,16 @@ section('state save/load round-trip');
   eq(st2.settings.notifMin, 0, 'notifMin -5 clamps to 0');
 }
 {
+  // palette dimension: round-trips, and invalid values fall back to the default language
+  const store = makeStorage();
+  store.setItem(C.STORAGE_KEY, JSON.stringify({ verses: {}, settings: { palette: 'lapis' } }));
+  const st = C.loadState(store);
+  eq(st.settings.palette, 'lapis', 'lapis palette round-trip');
+  eq(st.settings.theme, 'system', 'palette state keeps the theme default');
+  store.setItem(C.STORAGE_KEY, JSON.stringify({ verses: {}, settings: { palette: 'teal' } }));
+  eq(C.loadState(store).settings.palette, 'sanguine', 'invalid palette → default');
+}
+{
   const store = makeStorage();
   store.setItem(C.STORAGE_KEY, JSON.stringify({ verses: {}, settings: { notifHour: 99, notifMin: 75 } }));
   const st = C.loadState(store);

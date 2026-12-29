@@ -1,46 +1,23 @@
 'use strict';
-const { spawn } = require('child_process');
+// Page-level debug walk (Firefox via the tools/fx.js CDP shim).
+// Page errors and console errors come from fx.pageErrors / fx.consoleErrors.
 const path = require('path');
-const fs = require('fs');
-const os = require('os');
 const ROOT = path.resolve(__dirname, '..');
 const APP = path.join(ROOT, 'dist', 'VerseMemorizer.html');
-const CHROME = process.env.CHROME_PATH || (process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : '/usr/bin/google-chrome');
-const PORT = 9334;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function main() {
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-dbg-'));
-  const chrome = spawn(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run',
-    '--remote-debugging-port=' + PORT, '--user-data-dir=' + profile,
-    '--allow-file-access-from-files', 'file:///' + APP.replace(/\\/g, '/')], { stdio: 'ignore' });
-  let page = null;
-  for (let i = 0; i < 60 && !page; i++) {
-    await sleep(500);
-    try {
-      const t = await (await fetch('http://127.0.0.1:' + PORT + '/json')).json();
-      page = t.find(x => x.type === 'page');
-    } catch (e) {}
-  }
-  const ws = new WebSocket(page.webSocketDebuggerUrl);
-  let id = 0; const pending = new Map(); const errors = [];
-  ws.addEventListener('message', ev => {
-    const m = JSON.parse(ev.data);
-    if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
-    else if (m.method === 'Runtime.exceptionThrown') {
-      errors.push(m.params.exceptionDetails.exception ? (m.params.exceptionDetails.exception.description || '').slice(0, 300) : JSON.stringify(m.params.exceptionDetails).slice(0, 300));
-    } else if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') {
-      errors.push('console: ' + m.params.args.map(a => a.value || a.description || '').join(' ').slice(0, 300));
-    }
+  const { openCdp } = require('./fx.js');
+  const fx = await openCdp({
+    url: 'file:///' + APP.replace(/\\/g, '/'),
+    viewport: { width: 1280, height: 900 },
+    readyExpr: '!!window.VMCore',
   });
-  const send = (method, params) => new Promise(res => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params: params || {} })); });
   const ev = async e => {
-    const r = await send('Runtime.evaluate', { expression: e, returnByValue: true });
-    if (r.result && r.result.exceptionDetails) return 'EXC: ' + (r.result.exceptionDetails.exception ? r.result.exceptionDetails.exception.description.slice(0, 200) : '?');
-    return r.result && r.result.result ? r.result.result.value : undefined;
+    const r = await fx.ev(e);
+    if (r && typeof r === 'object' && r.__error !== undefined) return 'EXC: ' + String(r.__error).slice(0, 200);
+    return r;
   };
-  await new Promise(r => ws.addEventListener('open', r));
-  await send('Runtime.enable', {});
   await sleep(2500);
 
   console.log('BIBLE_DATA type:', await ev('typeof window.BIBLE_DATA'));
@@ -66,7 +43,9 @@ async function main() {
   console.log('\nafter search, body snippet:', (await ev('document.body.textContent')).slice(0, 400));
   console.log('checked boxes:', await ev('document.querySelectorAll(".checkrow input:checked").length'));
 
+  const errors = fx.pageErrors.map(s => String(s).slice(0, 300))
+    .concat(fx.consoleErrors.map(t => ('console: ' + t).slice(0, 300)));
   console.log('\nERRORS so far:', JSON.stringify(errors, null, 1));
-  ws.close(); chrome.kill();
+  await fx.close();
 }
 main().catch(e => { console.error(e); process.exit(1); });

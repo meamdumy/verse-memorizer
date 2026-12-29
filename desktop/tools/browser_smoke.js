@@ -1,6 +1,7 @@
 /**
- * Browser smoke test v3 — drives dist/VerseMemorizer.html in headless Chrome
- * over CDP and asserts real user flows end-to-end on the desktop shell:
+ * Browser smoke test v4 — drives dist/VerseMemorizer.html in headless Firefox
+ * (playwright-core behind the CDP-shaped shim in tools/fx.js) and asserts
+ * real user flows end-to-end on the desktop shell:
  *   boot → welcome → dashboard → add via reference search → keyboard
  *   shortcuts → master-detail selection → Day 1 → locked screen → extra
  *   practice (streak recorded) → command palette (verse jump + theme
@@ -11,15 +12,12 @@
  * Usage: node tools/browser_smoke.js
  */
 'use strict';
-const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
-const os = require('os');
 
 const ROOT = path.resolve(__dirname, '..');
 const APP = path.join(ROOT, 'dist', 'VerseMemorizer.html');
-const CHROME = process.env.CHROME_PATH || (process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : '/usr/bin/google-chrome');
-const PORT = 9333;
+
 
 let passed = 0, failed = 0;
 const failures = [];
@@ -32,63 +30,15 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function main() {
   if (!fs.existsSync(APP)) { console.error('Build first: node tools/build.js'); process.exit(1); }
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-smoke-'));
-  const chrome = spawn(CHROME, [
-    '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
-    '--remote-debugging-port=' + PORT,
-    '--user-data-dir=' + profile,
-    '--allow-file-access-from-files',
-    'file:///' + APP.replace(/\\/g, '/'),
-  ], { stdio: 'ignore' });
-
-  // wait for the debugger
-  let targets = null;
-  for (let i = 0; i < 60; i++) {
-    await sleep(500);
-    try {
-      const res = await fetch('http://127.0.0.1:' + PORT + '/json');
-      targets = await res.json();
-      if (targets.some(t => t.type === 'page')) break;
-    } catch (e) { /* not up yet */ }
-  }
-  const page = targets && targets.find(t => t.type === 'page');
-  if (!page) { console.error('No page target — Chrome did not start.'); chrome.kill(); process.exit(1); }
-
-  const ws = new WebSocket(page.webSocketDebuggerUrl);
-  let msgId = 0;
-  const pending = new Map();
-  const consoleErrors = [];
-  const pageErrors = [];
-
-  ws.addEventListener('message', ev => {
-    const m = JSON.parse(ev.data);
-    if (m.id && pending.has(m.id)) {
-      const { resolve } = pending.get(m.id);
-      pending.delete(m.id);
-      resolve(m);
-    } else if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') {
-      consoleErrors.push(m.params.args.map(a => a.value || a.description || '').join(' '));
-    } else if (m.method === 'Runtime.exceptionThrown') {
-      pageErrors.push(m.params.exceptionDetails.exception
-        ? (m.params.exceptionDetails.exception.description || 'exception')
-        : JSON.stringify(m.params.exceptionDetails));
-    }
+  // Firefox via the CDP-shaped shim — same send()/ev() contract, no chrome spawn.
+  const { openCdp } = require('./fx.js');
+  const fx = await openCdp({
+    url: 'file:///' + APP.replace(/\\/g, '/'),
+    viewport: { width: 1280, height: 900 },
+    readyExpr: '!!window.VMCore && !!document.querySelector("#shell")',
   });
+  const { send, ev, consoleErrors, pageErrors } = fx;
 
-  function send(method, params) {
-    return new Promise(resolve => {
-      const id = ++msgId;
-      pending.set(id, { resolve });
-      ws.send(JSON.stringify({ id, method, params: params || {} }));
-    });
-  }
-  async function ev(expression) {
-    const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
-    if (r.result && r.result.exceptionDetails) {
-      return { __error: r.result.exceptionDetails.exception ? (r.result.exceptionDetails.exception.description || 'err') : 'err' };
-    }
-    return r.result && r.result.result ? r.result.result.value : undefined;
-  }
   // synthetic key press on document (global shortcuts) or on an element selector
   const key = (k, opts) => ev(`(function(){
     var e = new KeyboardEvent("keydown", Object.assign({ key: ${JSON.stringify(k)}, bubbles: true, cancelable: true }, ${JSON.stringify(opts || {})}));
@@ -98,7 +48,6 @@ async function main() {
   const heading = () => ev('document.querySelector("#screen-heading").textContent');
   const bodyHas = s => ev('document.body.textContent.indexOf(' + JSON.stringify(s) + ') >= 0');
 
-  await new Promise(resolve => ws.addEventListener('open', resolve));
   await send('Runtime.enable', {});
   await send('Page.enable', {});
   await sleep(2500); // let the 8MB page parse & boot
@@ -232,6 +181,13 @@ async function main() {
   await sleep(400);
   ok(await ev('document.documentElement.getAttribute("data-theme")') === 'light', 'palette theme command applies light theme');
   ok((await ev('JSON.parse(localStorage.getItem("vm_state_v1"))')).settings.theme === 'light', 'palette theme command persists');
+  // the palette must be discoverable by search — the cue that lives outside Settings
+  await ev('document.querySelector("#pal-input").value = "lapis"; document.querySelector("#pal-input").dispatchEvent(new Event("input", { bubbles: true }))');
+  await sleep(250);
+  ok(await ev('(function(){var it=document.querySelectorAll(".pal-item");for(var i=0;i<it.length;i++){if(/lapis/i.test(it[i].textContent))return true;}return false;})()') === true, 'searching "lapis" surfaces the palette command');
+  await ev('document.querySelector("#pal-input").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }))');
+  await sleep(400);
+  ok(await ev('document.documentElement.getAttribute("data-palette")') === 'lapis', 'Enter on the Lapis command switches the palette');
   // palette opens on the sidebar button too, and Esc closes it
   await ev('document.querySelector("#cmd-btn").click()');
   await sleep(300);
@@ -352,6 +308,21 @@ async function main() {
   ok(await ev('document.documentElement.getAttribute("data-textsize")') === 'large', 'text size applied');
   const st5 = await ev('JSON.parse(localStorage.getItem("vm_state_v1"))');
   ok(st5.settings.theme === 'dark' && st5.settings.textSize === 'large', 'appearance persisted');
+  await ev('document.querySelector(\'[data-palette-opt="lapis"]\').click()');
+  await sleep(300);
+  ok(await ev('document.documentElement.getAttribute("data-palette")') === 'lapis', 'lapis palette applied');
+  ok(await ev('document.querySelector("meta[name=\'theme-color\']").content') === '#10141b', 'lapis dark mirrors to status bar');
+  await ev('document.querySelector(\'[data-palette-opt="sanguine"]\').click()');
+  await sleep(300);
+  ok(await ev('document.querySelector("meta[name=\'theme-color\']").content') === '#171013', 'blood dark restores');
+  // the two dimensions compose: lapis × AMOLED, and true black still wins
+  await ev('document.querySelector(\'[data-palette-opt="lapis"]\').click()');
+  await ev('document.querySelector(\'[data-theme-opt="amoled"]\').click()');
+  await sleep(350);
+  ok(await ev('document.documentElement.getAttribute("data-palette")') === 'lapis' && await ev('document.documentElement.getAttribute("data-theme")') === 'amoled', 'lapis × AMOLED compose');
+  ok(await ev('document.querySelector("meta[name=\'theme-color\']").content') === '#000000', 'lapis AMOLED mirrors true black');
+  ok(await ev('document.querySelectorAll(\'link[rel="manifest"]\').length') === 1, 'palette repaints replace the manifest link (never duplicate)');
+  ok(await ev('(function(){var hs=document.head.querySelectorAll("script:not([src])");for(var i=0;i<hs.length;i++){if(hs[i].textContent.indexOf("data-palette")>=0)return true;}return false;})()') === true, 'an inline head script restores the palette pre-paint');
   ok(await bodyHas('Reset'), 'settings exposes reset + streak info');
 
   console.log('\n== help & shortcuts dialog ==');
@@ -371,6 +342,14 @@ async function main() {
   await sleep(400);
   ok(await heading() === 'Settings & help', 'back returns to the previous app screen (settings)');
 
+  console.log('\n== palette + theme survive a reload (pre-paint restore) ==');
+  ok(await ev('document.documentElement.getAttribute("data-palette")') === 'lapis', 'lapis is the live palette before reload');
+  await ev('location.reload()');
+  await sleep(2500);
+  ok(await ev('document.documentElement.getAttribute("data-palette")') === 'lapis', 'saved lapis palette restored on reload');
+  ok(await ev('document.documentElement.getAttribute("data-theme")') === 'amoled', 'saved AMOLED theme restored on reload');
+  ok(await ev('!!document.querySelector(".dash")'), 'app reboots to the dashboard after the reload');
+
   console.log('\n== console / page errors ==');
   const realErrors = consoleErrors.filter(e => !/favicon|DevTools|Autofill|manifest/i.test(e));
   ok(pageErrors.length === 0, 'no uncaught page exceptions' + (pageErrors.length ? ': ' + pageErrors.slice(0, 3).join(' | ') : ''));
@@ -381,8 +360,7 @@ async function main() {
   console.log('PASSED: ' + passed + '   FAILED: ' + failed);
   if (failed) { console.log('Failures:'); failures.forEach(f => console.log('  - ' + f)); }
 
-  ws.close();
-  chrome.kill();
+  await fx.close();
   process.exit(failed ? 1 : 0);
 }
 

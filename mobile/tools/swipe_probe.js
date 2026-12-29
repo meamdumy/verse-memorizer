@@ -1,51 +1,32 @@
 'use strict';
 // Hit-tested swipe matrix: every tab must swipe back and forth (left = next
 // tab, right = previous tab) using the FULL browser input pipeline
-// (Input.dispatchTouchEvent, incl. scroll adjustment / real hit-testing),
-// unlike JS-dispatched TouchEvents. Also probes from a form-control height
-// (the Add tab is search + pickers up top — that was the v2.1 bug).
-const { spawn } = require('child_process');
+// (Input.dispatchTouchEvent → real Touch/TouchEvent at elementFromPoint,
+// hit-testing preserved), unlike JS-dispatched TouchEvents. Also probes from
+// a form-control height (the Add tab is search + pickers up top — that was
+// the v2.1 bug). Firefox via the tools/fx.js CDP shim: the 390×844 touch
+// context is created up front (viewport/deviceScaleFactor/touch opts).
 const path = require('path');
-const fs = require('fs');
-const os = require('os');
 const ROOT = path.resolve(__dirname, '..');
 const APP = path.join(ROOT, 'dist', 'VerseMemorizer.html');
-const CHROME = process.env.CHROME_PATH || (process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : '/usr/bin/google-chrome');
-const PORT = 9361;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const ORDER = ['home', 'today', 'verses', 'add'];
 
 async function main() {
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-probe-'));
-  const chrome = spawn(CHROME, [
-    '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
-    '--remote-debugging-port=' + PORT, '--user-data-dir=' + profile,
-    '--allow-file-access-from-files', 'file:///' + APP.replace(/\\/g, '/'),
-  ], { stdio: 'ignore' });
-  let page = null;
-  for (let i = 0; i < 60 && !page; i++) {
-    await sleep(500);
-    try {
-      const t = await (await fetch('http://127.0.0.1:' + PORT + '/json')).json();
-      page = t.find(x => x.type === 'page');
-    } catch (e) {}
-  }
-  const ws = new WebSocket(page.webSocketDebuggerUrl);
-  let id = 0; const pending = new Map();
-  ws.addEventListener('message', ev => {
-    const m = JSON.parse(ev.data);
-    if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
+  const { openCdp } = require('./fx.js');
+  const fx = await openCdp({
+    url: 'file:///' + APP.replace(/\\/g, '/'),
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    touch: true,
+    readyExpr: '!!window.VMCore',
   });
-  const send = (method, params) => new Promise(res => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params: params || {} })); });
+  const { send } = fx;
   const ev = async e => {
-    const r = await send('Runtime.evaluate', { expression: e, returnByValue: true });
-    if (r.result && r.result.exceptionDetails) return 'EXC: ' + (r.result.exceptionDetails.exception ? (r.result.exceptionDetails.exception.description || '').slice(0, 120) : '?');
-    return r.result && r.result.result ? r.result.result.value : undefined;
+    const r = await fx.ev(e);
+    if (r && typeof r === 'object' && r.__error !== undefined) return 'EXC: ' + String(r.__error).slice(0, 120);
+    return r;
   };
-  await new Promise(r => ws.addEventListener('open', r));
-  await send('Runtime.enable', {});
-  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
-  await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   await sleep(2500);
 
   // seed: not first-run, two verses so Today/Verses have real content
@@ -117,7 +98,7 @@ async function main() {
 
   console.log('\n========================================');
   console.log('SWIPE MATRIX — PASSED: ' + pass + '   FAILED: ' + fail);
-  ws.close(); chrome.kill();
+  await fx.close();
   process.exit(fail ? 1 : 0);
 }
 main().catch(e => { console.error(e); process.exit(1); });

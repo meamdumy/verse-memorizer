@@ -1,43 +1,25 @@
 'use strict';
 // Capture screenshots of key screens (light + dark) for design review.
-const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
-const os = require('os');
 const ROOT = path.resolve(__dirname, '..');
 const APP = path.join(ROOT, 'dist', 'VerseMemorizer.html');
 const OUT = path.join(ROOT, 'tools', 'shots-mobile');
-const CHROME = process.env.CHROME_PATH || (process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : '/usr/bin/google-chrome');
-const PORT = 9347;
+
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 fs.mkdirSync(OUT, { recursive: true });
 
 async function main() {
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-shots-'));
-  const chrome = spawn(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run',
-    '--remote-debugging-port=' + PORT, '--user-data-dir=' + profile,
-    '--window-size=390,844',
-    '--allow-file-access-from-files', 'file:///' + APP.replace(/\\/g, '/')], { stdio: 'ignore' });
-  let page = null;
-  for (let i = 0; i < 60 && !page; i++) {
-    await sleep(500);
-    try {
-      const t = await (await fetch('http://127.0.0.1:' + PORT + '/json')).json();
-      page = t.find(x => x.type === 'page');
-    } catch (e) {}
-  }
-  const ws = new WebSocket(page.webSocketDebuggerUrl);
-  let id = 0; const pending = new Map();
-  ws.addEventListener('message', ev => {
-    const m = JSON.parse(ev.data);
-    if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
+  // Firefox via the CDP-shaped shim — phone-shaped context with touch on.
+  const { openCdp } = require('./fx.js');
+  const fx = await openCdp({
+    url: 'file:///' + APP.replace(/\\/g, '/'),
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    touch: true,
+    readyExpr: '!!window.VMCore',
   });
-  const send = (method, params) => new Promise(res => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params: params || {} })); });
-  const ev = async e => {
-    const r = await send('Runtime.evaluate', { expression: e, returnByValue: true });
-    if (r.result && r.result.exceptionDetails) return 'EXC: ' + (r.result.exceptionDetails.exception ? r.result.exceptionDetails.exception.description.slice(0, 200) : '?');
-    return r.result && r.result.result ? r.result.result.value : undefined;
-  };
+  const { send, ev } = fx;
   let shotN = 0;
   async function shot(name) {
     shotN++;
@@ -47,7 +29,6 @@ async function main() {
       console.log('shot', shotN, name);
     }
   }
-  await new Promise(r => ws.addEventListener('open', r));
   await send('Runtime.enable', {});
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
@@ -161,7 +142,35 @@ async function main() {
   await sleep(500);
   await shot('today-amoled');
 
-  ws.close(); chrome.kill();
+  // 10. Lapis (blue) light settings + home
+  await ev('history.back()');
+  await sleep(400);
+  await ev('document.querySelector("#nav-settings").click()');
+  await sleep(400);
+  await ev('document.querySelector(\'[data-theme-opt="light"]\').click()');
+  await ev('document.querySelector(\'[data-palette-opt="lapis"]\').click()');
+  await sleep(500);
+  await shot('settings-lapis');
+  await ev('document.querySelector(\'#bottombar [data-tab="home"]\').click()');
+  await sleep(500);
+  await shot('home-lapis');
+  // lapis dark + amoled — cross-engine visual review needs the whole language
+  await ev('document.querySelector(\'[data-go="settings"]\').click()');
+  await sleep(400);
+  await ev('document.querySelector(\'[data-theme-opt="dark"]\').click()');
+  await sleep(500);
+  await ev('document.querySelector(\'#bottombar [data-tab="home"]\').click()');
+  await sleep(500);
+  await shot('home-lapis-dark');
+  await ev('document.querySelector(\'[data-go="settings"]\').click()');
+  await sleep(400);
+  await ev('document.querySelector(\'[data-theme-opt="amoled"]\').click()');
+  await sleep(500);
+  await ev('document.querySelector(\'#bottombar [data-tab="home"]\').click()');
+  await sleep(500);
+  await shot('home-lapis-amoled');
+
+  await fx.close();
   console.log('done —', OUT);
 }
 main().catch(e => { console.error(e); process.exit(1); });

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="vm_bg">#f2f1ee</color>
-    <color name="vm_bg_dark">#12141d</color>
+    <color name="vm_bg">#f2ece1</color>
+    <color name="vm_bg_dark">#171013</color>
+    <color name="vm_icon_bg">#5c1420</color>
 </resources>

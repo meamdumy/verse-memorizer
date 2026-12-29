@@ -1,17 +1,14 @@
 'use strict';
 // PWA delivery check: serve dist/ over http and verify the service worker
 // registers, the manifest link exists, and the app boots cleanly.
-const { spawn } = require('child_process');
 const http = require('http');
 const path = require('path');
 const fs = require('fs');
-const os = require('os');
 
 const ROOT = path.resolve(__dirname, '..');
 const DIST = path.join(ROOT, 'dist');
 const APP = path.join(DIST, 'VerseMemorizer.html');
-const CHROME = process.env.CHROME_PATH || (process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : '/usr/bin/google-chrome');
-const PORT = 9338;
+
 const HTTP_PORT = 9341;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let passed = 0, failed = 0;
@@ -32,34 +29,15 @@ async function main() {
   });
   await new Promise(r => server.listen(HTTP_PORT, '127.0.0.1', r));
 
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-http-'));
-  const chrome = spawn(CHROME, ['--headless=new', '--disable-gpu', '--no-first-run',
-    '--remote-debugging-port=' + PORT, '--user-data-dir=' + profile,
-    'http://127.0.0.1:' + HTTP_PORT + '/VerseMemorizer.html'], { stdio: 'ignore' });
-  let page = null;
-  for (let i = 0; i < 60 && !page; i++) {
-    await sleep(500);
-    try {
-      const t = await (await fetch('http://127.0.0.1:' + PORT + '/json')).json();
-      page = t.find(x => x.type === 'page');
-    } catch (e) {}
-  }
-  const ws = new WebSocket(page.webSocketDebuggerUrl);
-  let id = 0; const pending = new Map(); const errors = [];
-  ws.addEventListener('message', ev => {
-    const m = JSON.parse(ev.data);
-    if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
-    else if (m.method === 'Runtime.exceptionThrown') {
-      errors.push((m.params.exceptionDetails.exception ? m.params.exceptionDetails.exception.description : 'exc').slice(0, 300));
-    }
+  // Firefox via the CDP-shaped shim.
+  const { openCdp } = require('./fx.js');
+  const fx = await openCdp({
+    url: 'http://127.0.0.1:' + HTTP_PORT + '/VerseMemorizer.html',
+    viewport: { width: 1280, height: 900 },
+    readyExpr: '!!document.querySelector(".dash, #w-start, #shell")',
   });
-  const send = (method, params) => new Promise(res => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params: params || {} })); });
-  const ev = async e => {
-    const r = await send('Runtime.evaluate', { expression: e, returnByValue: true, awaitPromise: true });
-    if (r.result && r.result.exceptionDetails) return 'EXC: ' + (r.result.exceptionDetails.exception ? r.result.exceptionDetails.exception.description.slice(0, 200) : '?');
-    return r.result && r.result.result ? r.result.result.value : undefined;
-  };
-  await new Promise(r => ws.addEventListener('open', r));
+  const { send, ev, pageErrors } = fx;
+  const errors = pageErrors;
   await send('Runtime.enable', {});
   await sleep(3000);
 
@@ -86,7 +64,7 @@ async function main() {
   ok(await ev('document.querySelector(\'link[rel="manifest"]\').href.indexOf("blob:") === 0'), 'manifest served as blob URL');
   ok(errors.length === 0, 'no uncaught errors over http' + (errors.length ? ': ' + errors[0] : ''));
 
-  ws.close(); chrome.kill(); server.close();
+  await fx.close(); server.close();
   console.log('\nPWA http check — PASSED: ' + passed + '  FAILED: ' + failed);
   if (failed) failures.forEach(f => console.log('  - ' + f));
   process.exit(failed ? 1 : 0);

@@ -1,6 +1,7 @@
 /**
- * Animation audit v1 — drives dist/VerseMemorizer.html in headless Chrome
- * over CDP and captures EVERY animation/transition frame-by-frame.
+ * Animation audit v2 — drives dist/VerseMemorizer.html in headless Firefox
+ * (playwright-core behind the CDP-shaped shim in tools/fx.js) and captures
+ * EVERY animation/transition frame-by-frame.
  *
  * Method: trigger the motion, grab the live Web Animations objects via
  * document.getAnimations(), pause them, then scrub currentTime across the
@@ -12,16 +13,13 @@
  * Usage: node tools/anim_check.js
  */
 'use strict';
-const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
-const os = require('os');
 
 const ROOT = path.resolve(__dirname, '..');
 const APP = path.join(ROOT, 'dist', 'VerseMemorizer.html');
 const OUT = path.join(ROOT, 'tools', 'anim-shots');
-const CHROME = process.env.CHROME_PATH || (process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : '/usr/bin/google-chrome');
-const PORT = 9341;
+
 const STEPS = 9; // intermediate frames across each animation duration
 
 let passed = 0, failed = 0;
@@ -37,47 +35,14 @@ async function main() {
   fs.rmSync(OUT, { recursive: true, force: true });
   fs.mkdirSync(OUT, { recursive: true });
 
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-anim-'));
-  const chrome = spawn(CHROME, [
-    '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
-    '--remote-debugging-port=' + PORT,
-    '--user-data-dir=' + profile,
-    '--window-size=1280,900',
-    '--allow-file-access-from-files',
-    'file:///' + APP.replace(/\\/g, '/'),
-  ], { stdio: 'ignore' });
-
-  let page = null;
-  for (let i = 0; i < 60 && !page; i++) {
-    await sleep(500);
-    try {
-      const t = await (await fetch('http://127.0.0.1:' + PORT + '/json')).json();
-      page = t.find(x => x.type === 'page');
-    } catch (e) {}
-  }
-  if (!page) { console.error('Chrome did not start.'); chrome.kill(); process.exit(1); }
-
-  const ws = new WebSocket(page.webSocketDebuggerUrl);
-  let msgId = 0;
-  const pending = new Map();
-  ws.addEventListener('message', ev => {
-    const m = JSON.parse(ev.data);
-    if (m.id && pending.has(m.id)) { const { resolve } = pending.get(m.id); pending.delete(m.id); resolve(m); }
+  // Firefox via the CDP-shaped shim — same send()/ev()/shot() contract.
+  const { openCdp } = require('./fx.js');
+  const fx = await openCdp({
+    url: 'file:///' + APP.replace(/\\/g, '/'),
+    viewport: { width: 1280, height: 900 },
+    readyExpr: '!!window.VMCore',
   });
-  function send(method, params) {
-    return new Promise(resolve => {
-      const id = ++msgId;
-      pending.set(id, { resolve });
-      ws.send(JSON.stringify({ id, method, params: params || {} }));
-    });
-  }
-  async function ev(expression) {
-    const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
-    if (r.result && r.result.exceptionDetails) {
-      return { __error: r.result.exceptionDetails.exception ? (r.result.exceptionDetails.exception.description || 'err') : 'err' };
-    }
-    return r.result && r.result.result ? r.result.result.value : undefined;
-  }
+  const { send, ev } = fx;
   let shotN = 0;
   async function shot(dir) {
     shotN++;
@@ -87,7 +52,6 @@ async function main() {
     }
   }
 
-  await new Promise(resolve => ws.addEventListener('open', resolve));
   await send('Runtime.enable', {});
   await send('Page.enable', {});
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -329,6 +293,12 @@ async function main() {
   await captureScenario('focus-ring', async () => {
     await ev('document.querySelector(\'[data-go="settings"]\').click()');
     await sleep(500);
+    // Deterministic landing across engines: after navigation the app focuses
+    // the screen heading programmatically, and Firefox's Tab from there can
+    // land on <main> — which has no ring animation. Park focus on the first
+    // sidebar nav item instead, so a REAL Tab moves to the next one, which rings.
+    await ev('document.querySelector(\'#sidebar .navitem\').focus()');
+    await sleep(120);
     // a REAL key event so :focus-visible engages (programmatic .focus() would not)
     await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9 });
     await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, nativeVirtualKeyCode: 9 });
@@ -402,8 +372,7 @@ async function main() {
   if (failed) { console.log('Findings:'); findings.forEach(f => console.log('  - ' + f)); }
   console.log('Frames in: ' + OUT);
 
-  ws.close();
-  chrome.kill();
+  await fx.close();
   process.exit(failed ? 1 : 0);
 }
 main().catch(e => { console.error('ANIM ERROR', e); process.exit(1); });

@@ -6,15 +6,21 @@
   html, body { margin: 0; padding: 0; background: transparent; }
   #stage { position: relative; width: 512px; height: 512px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
   #bg { position: absolute; inset: 0; border-radius: 112px;
-        background: linear-gradient(155deg, #343756 0%, #1a1c2c 55%, #12141d 100%); }
+        background: linear-gradient(155deg, #8a1a2a 0%, #55101c 55%, #2e0910 100%); }
   #bg::after { content: ""; position: absolute; inset: 0;
         background: radial-gradient(340px 220px at 84% 6%, rgba(232,197,124,.30), transparent 70%); }
   svg { position: relative; width: 300px; height: 300px; }
   svg path { fill: none; stroke: #e8c57c; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
   svg path.spine { stroke: #b98f3e; }
-  /* adaptive-icon foreground: transparent, glyph inside the ~61% safe zone */
-  body.fg #bg { display: none; }
+  /* adaptive-icon foreground: full-bleed Sanguine gradient + glyph inside the
+     ~61% safe zone. Firefox's playwright driver does not implement
+     omitBackground, so the foreground carries its own background instead of
+     relying on page transparency — launchers composite it over the
+     @color/vm_icon_bg layer, which then only shows if a launcher skips the
+     foreground (never in practice). Android 13+ themed icons use the
+     monochrome vector layer instead, untouched by this. */
   body.fg #stage { width: 432px; height: 432px; }
+  body.fg #bg { border-radius: 0; }
   body.fg svg { width: 264px; height: 264px; }
 </style>
 </head>

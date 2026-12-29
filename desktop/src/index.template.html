@@ -4,19 +4,43 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Verse Memorizer — memorize Bible verses with gentle daily spaced repetition. BSB &amp; WEB, offline, no account.">
-<meta name="theme-color" content="#f2f1ee">
+<meta name="theme-color" content="#f2ece1">
 <meta name="color-scheme" content="light dark">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Verse Memorizer</title>
 <link rel="icon" href="data:,">
+<script>
+/* Pre-paint theme: apply the saved theme + text size before the first paint so
+   dark/AMOLED users never see a light flash. Mirrors applyTheme()'s resolution;
+   the app re-applies it at boot. */
+(function () {
+  try {
+    var s = JSON.parse(localStorage.getItem('vm_state_v1') || '{}');
+    var set = (s && s.settings) || {};
+    var mode = set.theme;
+    var dark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    var r = mode === 'amoled' ? 'amoled' : (mode === 'dark' || (mode === 'system' && dark)) ? 'dark' : 'light';
+    var pal = set.palette === 'lapis';
+    var el = document.documentElement;
+    el.setAttribute('data-theme', r);
+    el.setAttribute('data-palette', pal ? 'lapis' : 'sanguine');
+    el.setAttribute('data-textsize', ['small', 'normal', 'large'].indexOf(set.textSize) >= 0 ? set.textSize : 'normal');
+    var m = document.querySelector('meta[name="theme-color"]');
+    if (m) m.setAttribute('content', r === 'amoled' ? '#000000' : r === 'dark' ? (pal ? '#10141b' : '#171013') : (pal ? '#eceef1' : '#f2ece1'));
+  } catch (e) { /* first run or private mode: the light default stands */ }
+})();
+</script>
 <style>
 /* =============================================================
-   Verse Memorizer v3 — "Vesper" design language (desktop)
-   Dusk-indigo accent + candlelight brass on paper (light) and
-   charcoal-indigo (dark). Serif scripture, crisp desktop shell:
-   sidebar navigation, master-detail, command palette,
-   keyboard-first. User choice: theme + text size.
+   Verse Memorizer v4 — "Sanguine" design language (desktop)
+   Blood is the accent: arterial crimson and oxblood rubrication
+   on vellum (light), crypt charcoal-red (dark), true black
+   (AMOLED) — with gold-leaf secondary and iron-gall ink. The
+   scripture rule is rubricated in blood, as rubrics always were.
+   Serif scripture, crisp desktop shell: sidebar navigation,
+   master-detail, command palette, keyboard-first.
+   User choice: theme + text size.
    ============================================================= */
 :root{
   --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -29,73 +53,222 @@
 }
 html[data-theme="light"], html:not([data-theme="dark"]){
   color-scheme: light;
-  --bg: #f2f1ee;
-  --bg-grad: radial-gradient(1000px 560px at 92% -10%, rgba(74,67,131,.08), transparent 60%),
-             radial-gradient(820px 480px at -8% 108%, rgba(138,106,20,.06), transparent 55%),
-             #f2f1ee;
-  --surface: #fbfbf9;
-  --surface-2: #f2f1ec;
-  --surface-3: #e5e4dc;
-  --ink: #1f1e1a;
-  --ink-2: #565349;
-  --ink-3: #757264;
-  --line: rgba(52,50,38,.13);
-  --line-strong: rgba(52,50,38,.26);
-  --accent: #4a4383;
-  --accent-deep: #3a3468;
-  --accent-soft: rgba(74,67,131,.10);
-  --accent-ink: #f7f6fd;
-  --brass: #8a6a14;
-  --brass-2: #a8842c;
+  --bg: #f2ece1;
+  --bg-grad: radial-gradient(1000px 560px at 92% -10%, rgba(157,27,48,.07), transparent 60%),
+             radial-gradient(820px 480px at -8% 108%, rgba(138,106,20,.05), transparent 55%),
+             #f2ece1;
+  --surface: #fbf8f1;
+  --surface-2: #f2ebdf;
+  --surface-3: #e5dccb;
+  --ink: #262019;
+  --ink-2: #5c5245;
+  --ink-3: #7a6c5b;
+  --line: rgba(66,52,38,.14);
+  --line-strong: rgba(66,52,38,.28);
+  --accent: #9d1b30;
+  --accent-2: #b83a4e;
+  --accent-deep: #7c1524;
+  --accent-soft: rgba(157,27,48,.10);
+  --accent-ink: #fdf3f1;
+  --brass: #7d5f0e;
+  --brass-2: #9a781f;
   --brass-soft: rgba(138,106,20,.13);
-  --good: #2e6b45;
-  --good-soft: rgba(46,107,69,.12);
-  --bad: #b03a28;
-  --bad-deep: #8f2e1f;
-  --bad-soft: rgba(176,58,40,.11);
-  --blank-bg: #eee9da;
-  --blank-line: #b39a55;
-  --hero-grad: linear-gradient(135deg, #262449 0%, #4a4383 58%, #6a5a9e 100%);
-  --hero-ink: #efedfa;
-  --dot-off: #d5d3c9;
-  --shadow-1: 0 1px 2px rgba(24,22,16,.05), 0 3px 10px rgba(24,22,16,.06);
-  --shadow-2: 0 2px 6px rgba(24,22,16,.08), 0 14px 34px rgba(24,22,16,.13);
-  --scrim: rgba(24,22,18,.44);
+  --good: #2f6b47;
+  --good-soft: rgba(47,107,71,.12);
+  --bad: #ab4a17;
+  --bad-deep: #8a3a12;
+  --bad-soft: rgba(171,74,23,.12);
+  --blank-bg: #efe7d4;
+  --blank-line: #8a744c;
+  --hero-grad: linear-gradient(135deg, #3d0a12 0%, #7c1524 58%, #a52a38 100%);
+  --hero-ink: #f9ece8;
+  --dot-off: #d8cfbf;
+  --shadow-1: 0 1px 2px rgba(46,26,20,.05), 0 3px 10px rgba(46,26,20,.07);
+  --shadow-2: 0 2px 6px rgba(46,26,20,.09), 0 14px 34px rgba(46,26,20,.14);
+  --scrim: rgba(30,18,14,.46);
 }
 html[data-theme="dark"]{
   color-scheme: dark;
-  --bg: #14141d;
-  --bg-grad: radial-gradient(1000px 560px at 92% -10%, rgba(157,151,232,.09), transparent 60%),
-             radial-gradient(820px 480px at -8% 108%, rgba(217,180,92,.05), transparent 55%),
-             #14141d;
-  --surface: #1c1c28;
-  --surface-2: #242433;
-  --surface-3: #2e2e40;
-  --ink: #e9e7f0;
-  --ink-2: #b0adc0;
-  --ink-3: #8a87a1;
-  --line: rgba(233,231,240,.09);
-  --line-strong: rgba(233,231,240.20);
-  --accent: #9d97e8;
-  --accent-deep: #b3aef0;
-  --accent-soft: rgba(157,151,232,.14);
-  --accent-ink: #17152b;
+  --bg: #171013;
+  --bg-grad: radial-gradient(1000px 560px at 92% -10%, rgba(232,96,110,.08), transparent 60%),
+             radial-gradient(820px 480px at -8% 108%, rgba(217,180,92,.045), transparent 55%),
+             #171013;
+  --surface: #211619;
+  --surface-2: #2b1e21;
+  --surface-3: #3a2a2c;
+  --ink: #ece3e1;
+  --ink-2: #c0aeab;
+  --ink-3: #94817e;
+  --line: rgba(236,227,225,.09);
+  --line-strong: rgba(236,227,225,.20);
+  --accent: #e8606e;
+  --accent-2: #f2808d;
+  --accent-deep: #f2808d;
+  --accent-soft: rgba(232,96,110,.15);
+  --accent-ink: #2c0e14;
   --brass: #d9b45c;
   --brass-2: #e6c87e;
   --brass-soft: rgba(217,180,92,.14);
-  --good: #7cc79b;
-  --good-soft: rgba(124,199,155,.14);
-  --bad: #ef8f7c;
-  --bad-deep: #f2a695;
-  --bad-soft: rgba(239,143,124,.13);
-  --blank-bg: #262637;
-  --blank-line: #6f6aa8;
-  --hero-grad: linear-gradient(135deg, #232144 0%, #3b3670 55%, #55498f 100%);
-  --hero-ink: #eae7f8;
-  --dot-off: #3a3a50;
-  --shadow-1: 0 1px 2px rgba(0,0,0,.35), 0 4px 12px rgba(0,0,0,.3);
-  --shadow-2: 0 2px 6px rgba(0,0,0,.42), 0 16px 38px rgba(0,0,0,.46);
-  --scrim: rgba(8,8,14,.6);
+  --good: #83c9a0;
+  --good-soft: rgba(131,201,160,.14);
+  --bad: #e8823f;
+  --bad-deep: #f0995e;
+  --bad-soft: rgba(232,130,63,.14);
+  --blank-bg: #251a1d;
+  --blank-line: #9c7f86;
+  --hero-grad: linear-gradient(135deg, #2b0a10 0%, #571320 55%, #7c2130 100%);
+  --hero-ink: #f4e3e0;
+  --dot-off: #3d2e31;
+  --shadow-1: 0 1px 2px rgba(0,0,0,.4), 0 4px 12px rgba(0,0,0,.32);
+  --shadow-2: 0 2px 6px rgba(0,0,0,.45), 0 16px 38px rgba(0,0,0,.48);
+  --scrim: rgba(10,4,6,.62);
+}
+/* AMOLED: true-black canvas — pixels off on OLED, maximum contrast.
+   Same Sanguine blood + gold-leaf accents as Dark; surfaces are
+   near-black with a red undertone but keep a hairline separation
+   so cards stay legible. */
+html[data-theme="amoled"]{
+  color-scheme: dark;
+  --bg: #000000;
+  --bg-grad: radial-gradient(1000px 560px at 92% -10%, rgba(232,96,110,.07), transparent 60%),
+             radial-gradient(820px 480px at -8% 108%, rgba(217,180,92,.04), transparent 55%),
+             #000000;
+  --surface: #0e0809;
+  --surface-2: #170e10;
+  --surface-3: #241518;
+  --ink: #ece3e1;
+  --ink-2: #c0aeab;
+  --ink-3: #94817e;
+  --line: rgba(236,227,225,.12);
+  --line-strong: rgba(236,227,225,.22);
+  --accent: #e8606e;
+  --accent-2: #f2808d;
+  --accent-deep: #f2808d;
+  --accent-soft: rgba(232,96,110,.17);
+  --accent-ink: #2c0e14;
+  --brass: #d9b45c;
+  --brass-2: #e6c87e;
+  --brass-soft: rgba(217,180,92,.16);
+  --good: #83c9a0;
+  --good-soft: rgba(131,201,160,.14);
+  --bad: #e8823f;
+  --bad-deep: #f0995e;
+  --bad-soft: rgba(232,130,63,.14);
+  --blank-bg: #181012;
+  --blank-line: #8a6f76;
+  --hero-grad: linear-gradient(135deg, #1f070c 0%, #3a0d16 55%, #551622 100%);
+  --hero-ink: #f4e3e0;
+  --dot-off: #2c1f22;
+  --shadow-1: 0 1px 2px rgba(0,0,0,.55), 0 4px 14px rgba(0,0,0,.5);
+  --shadow-2: 0 2px 6px rgba(0,0,0,.6), 0 16px 40px rgba(0,0,0,.55);
+  --scrim: rgba(0,0,0,.72);
+}
+/* =============================================================
+   Lapis — the blue language of illumination: ultramarine accent
+   on cool paper (light), midnight crypt (dark), true black
+   (AMOLED); the gold-leaf secondary is kept. Chosen in
+   Settings → Palette. The light block keys off :not() so each
+   resolved theme's canvas survives regardless of source order.
+   ============================================================= */
+html[data-palette="lapis"]:not([data-theme="dark"]):not([data-theme="amoled"]){
+  color-scheme: light;
+  --bg: #eceef1;
+  --bg-grad: radial-gradient(1000px 560px at 92% -10%, rgba(30,79,174,.07), transparent 60%),
+             radial-gradient(820px 480px at -8% 108%, rgba(125,95,14,.05), transparent 55%),
+             #eceef1;
+  --surface: #f8f9fa;
+  --surface-2: #eef0f3;
+  --surface-3: #dfe3e8;
+  --ink: #1a1d22;
+  --ink-2: #4b5158;
+  --ink-3: #6b7178;
+  --line: rgba(30,36,46,.14);
+  --line-strong: rgba(30,36,46,.28);
+  --accent: #1e4fae;
+  --accent-2: #3565c4;
+  --accent-deep: #173e8c;
+  --accent-soft: rgba(30,79,174,.10);
+  --accent-ink: #f2f6fd;
+  --blank-bg: #e2e7ec;
+  --blank-line: #5f7488;
+  --hero-grad: linear-gradient(135deg, #0e2a5e 0%, #1e4fae 58%, #2f6ad0 100%);
+  --hero-ink: #eaf1fb;
+  --dot-off: #ccd2d9;
+  --shadow-1: 0 1px 2px rgba(16,20,28,.05), 0 3px 10px rgba(16,20,28,.07);
+  --shadow-2: 0 2px 6px rgba(16,20,28,.09), 0 14px 34px rgba(16,20,28,.14);
+  --scrim: rgba(12,16,24,.46);
+}
+html[data-palette="lapis"][data-theme="dark"]{
+  color-scheme: dark;
+  --bg: #10141b;
+  --bg-grad: radial-gradient(1000px 560px at 92% -10%, rgba(110,168,254,.08), transparent 60%),
+             radial-gradient(820px 480px at -8% 108%, rgba(217,180,92,.045), transparent 55%),
+             #10141b;
+  --surface: #171c26;
+  --surface-2: #1f2532;
+  --surface-3: #2a3140;
+  --ink: #e2e6ee;
+  --ink-2: #aeb6c4;
+  --ink-3: #8792a2;
+  --line: rgba(226,230,238,.09);
+  --line-strong: rgba(226,230,238,.20);
+  --accent: #6ea8fe;
+  --accent-2: #8fbfff;
+  --accent-deep: #8fbfff;
+  --accent-soft: rgba(110,168,254,.15);
+  --accent-ink: #0b1526;
+  --brass: #d9b45c;
+  --brass-2: #e6c87e;
+  --brass-soft: rgba(217,180,92,.14);
+  --good: #83c9a0;
+  --good-soft: rgba(131,201,160,.14);
+  --bad: #e8823f;
+  --bad-deep: #f0995e;
+  --bad-soft: rgba(232,130,63,.14);
+  --blank-bg: #1a212c;
+  --blank-line: #7c8fa5;
+  --hero-grad: linear-gradient(135deg, #0a1c3d 0%, #16386f 55%, #1f4a8c 100%);
+  --hero-ink: #e7eefb;
+  --dot-off: #2c3442;
+  --shadow-1: 0 1px 2px rgba(0,0,0,.4), 0 4px 12px rgba(0,0,0,.32);
+  --shadow-2: 0 2px 6px rgba(0,0,0,.45), 0 16px 38px rgba(0,0,0,.48);
+  --scrim: rgba(5,8,13,.62);
+}
+html[data-palette="lapis"][data-theme="amoled"]{
+  color-scheme: dark;
+  --bg: #000000;
+  --bg-grad: radial-gradient(1000px 560px at 92% -10%, rgba(110,168,254,.07), transparent 60%),
+             radial-gradient(820px 480px at -8% 108%, rgba(217,180,92,.04), transparent 55%),
+             #000000;
+  --surface: #070a0f;
+  --surface-2: #0e131b;
+  --surface-3: #161d28;
+  --ink: #e2e6ee;
+  --ink-2: #aeb6c4;
+  --ink-3: #8792a2;
+  --line: rgba(226,230,238,.12);
+  --line-strong: rgba(226,230,238,.22);
+  --accent: #6ea8fe;
+  --accent-2: #8fbfff;
+  --accent-deep: #8fbfff;
+  --accent-soft: rgba(110,168,254,.17);
+  --accent-ink: #0b1526;
+  --brass: #d9b45c;
+  --brass-2: #e6c87e;
+  --brass-soft: rgba(217,180,92,.16);
+  --good: #83c9a0;
+  --good-soft: rgba(131,201,160,.14);
+  --bad: #e8823f;
+  --bad-deep: #f0995e;
+  --bad-soft: rgba(232,130,63,.14);
+  --blank-bg: #0d1219;
+  --blank-line: #6f8296;
+  --hero-grad: linear-gradient(135deg, #061226 0%, #0e2a55 55%, #143a70 100%);
+  --hero-ink: #e7eefb;
+  --dot-off: #232a36;
+  --shadow-1: 0 1px 2px rgba(0,0,0,.55), 0 4px 14px rgba(0,0,0,.5);
+  --shadow-2: 0 2px 6px rgba(0,0,0,.6), 0 16px 40px rgba(0,0,0,.55);
+  --scrim: rgba(0,0,0,.72);
 }
 html[data-textsize="small"]{ font-size: 14.5px; }
 html[data-textsize="normal"]{ font-size: 16px; }
@@ -134,6 +307,11 @@ html.theming, html.theming *, html.theming *::before, html.theming *::after{
   background: var(--line-strong); border-radius: 99px; border: 3px solid transparent; background-clip: padding-box;
 }
 #content::-webkit-scrollbar-thumb:hover{ background: var(--ink-3); background-clip: padding-box; border: 3px solid transparent; }
+/* Firefox honours neither ::-webkit-scrollbar pseudo — the standard properties
+   keep the same language there: thin track, ink-strong thumb, no box. */
+#content, .md-entries, .checklist, .md-pane, .pal-results{
+  scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent;
+}
 
 /* ================= app shell ================= */
 #shell{ display:grid; grid-template-columns: var(--sidebar-w) 1fr; height:100vh; height:100dvh; }
@@ -180,7 +358,7 @@ html.theming, html.theming *, html.theming *::before, html.theming *::after{
   background: var(--surface-3); color: var(--ink-2); border-radius:99px; padding: 1px 7px; min-width: 20px; text-align:center;
 }
 .navitem.active .nav-badge{ background: var(--accent); color: var(--accent-ink); }
-.nav-badge.hot{ background: var(--brass-soft); color: var(--brass); }
+.nav-badge.hot{ background: var(--accent-soft); color: var(--accent); }
 
 .side-foot{ margin-top:auto; display:flex; flex-direction:column; gap:8px; padding-top:12px; }
 .streak{
@@ -190,9 +368,9 @@ html.theming, html.theming *, html.theming *::before, html.theming *::after{
   padding: 8px 11px; color: var(--ink-2); font-size:.83rem; font-weight:650;
 }
 .streak svg{ width:16px; height:16px; color: var(--ink-3); flex:none; }
-.streak.active{ background: var(--brass-soft); border-color: transparent; color: var(--brass); animation: streakPop .5s var(--ease); }
+.streak.active{ background: var(--accent-soft); border-color: transparent; color: var(--accent); animation: streakPop .5s var(--ease); }
 @keyframes streakPop{ 0%{ transform: scale(1); } 40%{ transform: scale(1.05); } 100%{ transform: scale(1); } }
-.streak.active svg{ color: var(--brass-2); }
+.streak.active svg{ color: var(--accent-2); }
 .streak .streak-n{ font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .cmdhint{
   appearance:none; font:inherit; cursor:pointer; text-align:left;
@@ -267,7 +445,7 @@ html.theming, html.theming *, html.theming *::before, html.theming *::after{
   font-size:.72rem; text-transform:uppercase; letter-spacing:.1em; color:var(--ink-3);
   font-weight:750; margin: 22px 2px 9px; display:flex; align-items:center; gap:8px;
 }
-.section-label::before{ content:""; width:14px; height:2px; border-radius:2px; background: var(--brass-2); flex:none; }
+.section-label::before{ content:""; width:14px; height:2px; border-radius:2px; background: var(--accent); flex:none; }
 .lede{ color: var(--ink-2); margin: 0 0 16px; font-size:.93rem; line-height:1.55; }
 
 /* ================= buttons ================= */
@@ -282,10 +460,10 @@ html.theming, html.theming *, html.theming *::before, html.theming *::after{
 .btn svg{ width:17px; height:17px; flex:none; }
 .btn-primary{ background: var(--accent); color: var(--accent-ink); box-shadow: var(--shadow-1); }
 .btn-primary:hover{ background: var(--accent-deep); box-shadow: var(--shadow-2); }
-html[data-theme="dark"] .btn-primary:hover{ filter: brightness(1.08); }
+html[data-theme="dark"] .btn-primary:hover, html[data-theme="amoled"] .btn-primary:hover{ filter: brightness(1.08); }
 .btn-solid{ background: var(--surface-3); color: var(--ink); border-color: var(--line); }
 .btn-solid:hover{ border-color: var(--line-strong); filter: brightness(.98); }
-html[data-theme="dark"] .btn-solid:hover{ filter: brightness(1.12); }
+html[data-theme="dark"] .btn-solid:hover, html[data-theme="amoled"] .btn-solid:hover{ filter: brightness(1.12); }
 .btn-outline{ background: transparent; color: var(--accent); border-color: var(--line-strong); }
 .btn-outline:hover{ background: var(--accent-soft); border-color: var(--accent); }
 .btn-ghost{ background: transparent; color: var(--ink-2); }
@@ -293,7 +471,7 @@ html[data-theme="dark"] .btn-solid:hover{ filter: brightness(1.12); }
 .btn-danger{ background: transparent; color: var(--bad); border-color: var(--bad-soft); }
 .btn-danger:hover{ background: var(--bad-soft); border-color: var(--bad); }
 .btn-good{ background: var(--good); color:#fff; }
-html[data-theme="dark"] .btn-good{ color:#10231a; }
+html[data-theme="dark"] .btn-good, html[data-theme="amoled"] .btn-good{ color:#14231a; }
 .btn-block{ width:100%; }
 .btn-sm{ padding: 7px 12px; font-size:.84rem; border-radius: var(--r-xs); }
 .btn:disabled{ opacity:.45; cursor:not-allowed; transform:none; filter:none; box-shadow:none; }
@@ -365,7 +543,7 @@ kbd{
 .scripture-card{ position:relative; overflow:hidden; }
 .scripture-card::before{
   content:""; position:absolute; top:0; left:0; right:0; height:3px;
-  background: linear-gradient(90deg, var(--brass) 0%, var(--brass-2) 34%, transparent 92%);
+  background: linear-gradient(90deg, var(--accent) 0%, var(--accent-2) 34%, transparent 92%);
 }
 .scripture-card .scripture{ font-size: calc(1.32rem * var(--verse-scale)); line-height:1.9; padding: 8px 2px 2px; }
 .scripture .ref-tag{
@@ -475,7 +653,7 @@ select.input{
   background-size: 5px 5px, 5px 5px; background-repeat: no-repeat; padding-right: 34px; cursor:pointer;
 }
 .form-error{ color: var(--bad-deep); background: var(--bad-soft); border:1px solid var(--bad-soft); border-radius: var(--r-sm); padding: 9px 12px; font-size:.86rem; margin-top:10px; line-height:1.45; }
-html[data-theme="dark"] .form-error{ color: var(--bad); }
+html[data-theme="dark"] .form-error, html[data-theme="amoled"] .form-error{ color: var(--bad); }
 .form-note{ color: var(--ink-2); font-size:.86rem; margin-top:10px; line-height:1.5; }
 .form-note.info{ background: var(--surface-2); border:1px solid var(--line); border-radius: var(--r-sm); padding: 9px 12px; }
 
@@ -612,11 +790,12 @@ html[data-theme="dark"] .form-error{ color: var(--bad); }
   display:flex; flex-direction:column; gap:8px; width: min(92vw, 480px); pointer-events:none;
 }
 .toast{
-  background: #26243a; color: #f2f1fa; border-radius: var(--r-sm); padding: 11px 16px;
+  background: #2b1116; color: #f6e9e4; border-radius: var(--r-sm); padding: 11px 16px;
   font-size:.89rem; font-weight:600; box-shadow: var(--shadow-2); text-align:center;
   animation: toastIn .26s var(--ease); border:1px solid rgba(255,255,255,.12);
 }
-html[data-theme="dark"] .toast{ background: var(--surface-3); color: var(--ink); }
+html[data-theme="dark"] .toast, html[data-theme="amoled"] .toast{ background: var(--surface-3); color: var(--ink); }
+html[data-palette="lapis"]:not([data-theme="dark"]):not([data-theme="amoled"]) .toast{ background: #101a2e; color: #e8eefb; }
 .toast.out{ animation: toastOut .3s var(--ease) forwards; }
 @keyframes toastIn{ from{ opacity:0; transform: translateY(12px);} to{opacity:1; transform:none;} }
 @keyframes toastOut{ to{ opacity:0; transform: translateY(8px);} }
@@ -814,7 +993,7 @@ html[data-theme="dark"] .toast{ background: var(--surface-3); color: var(--ink);
         <span aria-hidden="true" id="theme-cycle-ico" style="display:inline-flex"></span>
         <span id="theme-cycle-label">System theme</span>
       </button>
-      <p class="side-about">Verse Memorizer v3.0<br>BSB &amp; WEB · public domain</p>
+      <p class="side-about">Verse Memorizer v4.0<br>BSB &amp; WEB · public domain</p>
     </div>
   </aside>
 

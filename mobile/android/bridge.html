@@ -29,7 +29,7 @@
   function push() {
     var m = document.querySelector('meta[name="theme-color"]');
     if (!m || !window.Android || !Android.setStatus) return;
-    var c = m.getAttribute('content') || '#f2f1ee';
+    var c = m.getAttribute('content') || '#f2ece1';
     Android.setStatus(c, bright(c));
   }
   function boot() {

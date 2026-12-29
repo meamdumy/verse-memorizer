@@ -23,7 +23,7 @@ mkdir -p "$B/assets" "$B/classes" "$B/gen" "$B/dex"
 "$BT/aapt2" compile --dir "$A/res" -o "$B/res.zip"
 "$BT/aapt2" link -o "$B/base.apk" -I "$AJ" --manifest "$A/AndroidManifest.xml" \
   -A "$B/assets" --java "$B/gen" --min-sdk-version 26 --target-sdk-version 34 \
-  --version-code 8 --version-name 3.1.0 "$B/res.zip"
+  --version-code 9 --version-name 4.0.0 "$B/res.zip"
 
 # 3. compile the shell against android.jar
 javac -nowarn -Xlint:-options -source 11 -target 11 -classpath "$AJ" -d "$B/classes" \

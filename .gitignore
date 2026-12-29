@@ -13,7 +13,10 @@ raw/*.html
 # intermediate scrape round 2 (regenerable via tools/)
 raw2/
 
-# headless chrome profiles
+# node deps (playwright-core drives the Firefox harnesses)
+node_modules/
+
+# headless chrome profiles (pre-v4.0 tooling)
 tools/.chrome-profile-*/
 
 # OS junk

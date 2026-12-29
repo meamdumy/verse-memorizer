@@ -1,6 +1,7 @@
 /**
- * Browser smoke test — drives dist/VerseMemorizer.html in headless Chrome
- * over CDP and asserts real user flows end-to-end:
+ * Browser smoke test — drives dist/VerseMemorizer.html in headless Firefox
+ * (playwright-core behind the CDP-shaped shim in tools/fx.js) and asserts
+ * real user flows end-to-end:
  *   boot → welcome → home → add via reference search → Day 1 → locked screen
  *   → seeded stage-3 verse → fill blanks → check → round complete
  *   → persistence across reload → theme switch → no console errors.
@@ -8,15 +9,12 @@
  * Usage: node tools/browser_smoke.js
  */
 'use strict';
-const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
-const os = require('os');
 
 const ROOT = path.resolve(__dirname, '..');
 const APP = path.join(ROOT, 'dist', 'VerseMemorizer.html');
-const CHROME = process.env.CHROME_PATH || (process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : '/usr/bin/google-chrome');
-const PORT = 9343;
+
 
 let passed = 0, failed = 0;
 const failures = [];
@@ -29,65 +27,17 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function main() {
   if (!fs.existsSync(APP)) { console.error('Build first: node tools/build.js'); process.exit(1); }
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-smoke-'));
-  const chrome = spawn(CHROME, [
-    '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
-    '--remote-debugging-port=' + PORT,
-    '--user-data-dir=' + profile,
-    '--allow-file-access-from-files',
-    'file:///' + APP.replace(/\\/g, '/'),
-  ], { stdio: 'ignore' });
-
-  // wait for the debugger
-  let targets = null;
-  for (let i = 0; i < 60; i++) {
-    await sleep(500);
-    try {
-      const res = await fetch('http://127.0.0.1:' + PORT + '/json');
-      targets = await res.json();
-      if (targets.some(t => t.type === 'page')) break;
-    } catch (e) { /* not up yet */ }
-  }
-  const page = targets && targets.find(t => t.type === 'page');
-  if (!page) { console.error('No page target — Chrome did not start.'); chrome.kill(); process.exit(1); }
-
-  const ws = new WebSocket(page.webSocketDebuggerUrl);
-  let msgId = 0;
-  const pending = new Map();
-  const consoleErrors = [];
-  const pageErrors = [];
-
-  ws.addEventListener('message', ev => {
-    const m = JSON.parse(ev.data);
-    if (m.id && pending.has(m.id)) {
-      const { resolve } = pending.get(m.id);
-      pending.delete(m.id);
-      resolve(m);
-    } else if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') {
-      consoleErrors.push(m.params.args.map(a => a.value || a.description || '').join(' '));
-    } else if (m.method === 'Runtime.exceptionThrown') {
-      pageErrors.push(m.params.exceptionDetails.exception
-        ? (m.params.exceptionDetails.exception.description || 'exception')
-        : JSON.stringify(m.params.exceptionDetails));
-    }
+  // Firefox via the CDP-shaped shim — phone-shaped context with touch on.
+  const { openCdp } = require('./fx.js');
+  const fx = await openCdp({
+    url: 'file:///' + APP.replace(/\\/g, '/'),
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    touch: true,
+    readyExpr: '!!window.VMCore',
   });
+  const { send, ev, consoleErrors, pageErrors } = fx;
 
-  function send(method, params) {
-    return new Promise(resolve => {
-      const id = ++msgId;
-      pending.set(id, { resolve });
-      ws.send(JSON.stringify({ id, method, params: params || {} }));
-    });
-  }
-  async function ev(expression) {
-    const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
-    if (r.result && r.result.exceptionDetails) {
-      return { __error: r.result.exceptionDetails.exception ? (r.result.exceptionDetails.exception.description || 'err') : 'err' };
-    }
-    return r.result && r.result.result ? r.result.result.value : undefined;
-  }
-
-  await new Promise(resolve => ws.addEventListener('open', resolve));
   await send('Runtime.enable', {});
   await send('Page.enable', {});
   // phone-shaped viewport with touch, like a real device
@@ -468,11 +418,34 @@ async function main() {
   ok(await ev('JSON.parse(localStorage.getItem("vm_state_v1")).settings.theme') === 'amoled', 'AMOLED choice persisted');
   await ev('document.querySelector(\'[data-theme-opt="dark"]\').click()');
   await sleep(300);
+  await ev('document.querySelector(\'[data-palette-opt="lapis"]\').click()');
+  await sleep(300);
+  ok(await ev('document.documentElement.getAttribute("data-palette")') === 'lapis', 'lapis palette applied');
+  ok(await ev('document.querySelector("meta[name=\'theme-color\']").content') === '#10141b', 'lapis dark mirrors to status bar');
+  await ev('document.querySelector(\'[data-palette-opt="sanguine"]\').click()');
+  await sleep(300);
+  ok(await ev('document.querySelector("meta[name=\'theme-color\']").content') === '#171013', 'blood dark restores');
+  // the two dimensions compose: lapis × AMOLED, and true black still wins
+  await ev('document.querySelector(\'[data-palette-opt="lapis"]\').click()');
+  await ev('document.querySelector(\'[data-theme-opt="amoled"]\').click()');
+  await sleep(350);
+  ok(await ev('document.documentElement.getAttribute("data-palette")') === 'lapis' && await ev('document.documentElement.getAttribute("data-theme")') === 'amoled', 'lapis × AMOLED compose');
+  ok(await ev('document.querySelector("meta[name=\'theme-color\']").content') === '#000000', 'lapis AMOLED mirrors true black');
+  ok(await ev('document.querySelectorAll(\'link[rel="manifest"]\').length') === 1, 'palette repaints replace the manifest link (never duplicate)');
+  ok(await ev('(function(){var hs=document.head.querySelectorAll("script:not([src])");for(var i=0;i<hs.length;i++){if(hs[i].textContent.indexOf("data-palette")>=0)return true;}return false;})()') === true, 'an inline head script restores the palette pre-paint');
 
   console.log('\n== browser back navigation walks app screens ==');
   await ev('history.back()');
   await sleep(400);
   ok(await ev('(function(){var a=document.getElementById("app");return !!a && (a.textContent.indexOf("Today\\u2019s practice") >= 0 || !!a.querySelector("#skip-all, #undo-skips, .ventry, .celebrate"));})()'), 'back returns to the previous app screen (today)');
+
+  console.log('\n== palette + theme survive a reload (pre-paint restore) ==');
+  ok(await ev('document.documentElement.getAttribute("data-palette")') === 'lapis', 'lapis is the live palette before reload');
+  await ev('location.reload()');
+  await sleep(2500);
+  ok(await ev('document.documentElement.getAttribute("data-palette")') === 'lapis', 'saved lapis palette restored on reload');
+  ok(await ev('document.documentElement.getAttribute("data-theme")') === 'amoled', 'saved AMOLED theme restored on reload');
+  ok(await ev('!!document.querySelector(".tiles")'), 'app reboots to home after the reload');
 
   console.log('\n== console / page errors ==');
   const realErrors = consoleErrors.filter(e => !/favicon|DevTools|Autofill|manifest/i.test(e));
@@ -484,8 +457,7 @@ async function main() {
   console.log('PASSED: ' + passed + '   FAILED: ' + failed);
   if (failed) { console.log('Failures:'); failures.forEach(f => console.log('  - ' + f)); }
 
-  ws.close();
-  chrome.kill();
+  await fx.close();
   process.exit(failed ? 1 : 0);
 }
 

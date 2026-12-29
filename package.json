@@ -8,5 +8,8 @@
     "test": "node tools/test.js",
     "build": "node tools/build_data.js && node tools/test.js",
     "serve": "python -m http.server 8080 --directory web"
+  },
+  "dependencies": {
+    "playwright-core": "^1.66.1"
   }
 }

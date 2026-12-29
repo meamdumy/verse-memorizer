@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="Verse Memorizer — memorize Bible verses with gentle daily spaced repetition. BSB &amp; WEB, offline, no account.">
-<meta name="theme-color" content="#f2f1ee">
+<meta name="theme-color" content="#f2ece1">
 <meta name="color-scheme" content="light dark">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -22,21 +22,26 @@
     var mode = set.theme;
     var dark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
     var r = mode === 'amoled' ? 'amoled' : (mode === 'dark' || (mode === 'system' && dark)) ? 'dark' : 'light';
+    var pal = set.palette === 'lapis';
     var el = document.documentElement;
     el.setAttribute('data-theme', r);
+    el.setAttribute('data-palette', pal ? 'lapis' : 'sanguine');
     el.setAttribute('data-textsize', ['small', 'normal', 'large'].indexOf(set.textSize) >= 0 ? set.textSize : 'normal');
     var m = document.querySelector('meta[name="theme-color"]');
-    if (m) m.setAttribute('content', r === 'amoled' ? '#000000' : r === 'dark' ? '#14141d' : '#f2f1ee');
+    if (m) m.setAttribute('content', r === 'amoled' ? '#000000' : r === 'dark' ? (pal ? '#10141b' : '#171013') : (pal ? '#eceef1' : '#f2ece1'));
   } catch (e) { /* first run or private mode: the light default stands */ }
 })();
 </script>
 <style>
 /* =============================================================
-   Verse Memorizer v3 — "Vesper" design language (mobile)
-   Dusk-indigo accent + candlelight brass on warm paper (light)
-   and charcoal-indigo (dark / AMOLED). Serif scripture, thumb-first
-   shell: bottom tabs, pager swipe, bottom sheets. Same language
-   as the desktop build; user choice: theme + text size.
+   Verse Memorizer v4 — "Sanguine" design language (mobile)
+   Blood is the accent: arterial crimson and oxblood rubrication
+   on vellum (light), crypt charcoal-red (dark), true black
+   (AMOLED) — with gold-leaf secondary and iron-gall ink. The
+   scripture rule is rubricated in blood, as rubrics always were.
+   Serif scripture, thumb-first shell: bottom tabs, pager swipe,
+   bottom sheets. Same language as the desktop build; user
+   choice: theme + text size.
    ============================================================= */
 :root{
   --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -44,8 +49,8 @@
   --radius-sm: 8px;
   --radius: 12px;
   --radius-lg: 16px;
-  --shadow-1: 0 1px 2px rgba(24,22,16,.05), 0 3px 10px rgba(24,22,16,.06);
-  --shadow-2: 0 2px 6px rgba(24,22,16,.08), 0 14px 34px rgba(24,22,16,.13);
+  --shadow-1: 0 1px 2px rgba(46,26,20,.05), 0 3px 10px rgba(46,26,20,.07);
+  --shadow-2: 0 2px 6px rgba(46,26,20,.09), 0 14px 34px rgba(46,26,20,.14);
   --ease: cubic-bezier(.22,.9,.3,1);
   --verse-scale: 1;
   /* Safe-area baselines: env() wherever the browser reports it; the APK shell
@@ -58,115 +63,232 @@
 }
 html[data-theme="light"], html:not([data-theme="dark"]){
   color-scheme: light;
-  --bg: #f2f1ee;
-  --bg-grad: radial-gradient(900px 520px at 92% -10%, rgba(74,67,131,.08), transparent 60%),
-             radial-gradient(760px 440px at -8% 108%, rgba(138,106,20,.06), transparent 55%),
-             #f2f1ee;
-  --surface: #fbfbf9;
-  --surface-2: #f2f1ec;
-  --surface-3: #e5e4dc;
-  --ink: #1f1e1a;
-  --ink-2: #565349;
-  --ink-3: #757264;
-  --line: rgba(52,50,38,.13);
-  --line-strong: rgba(52,50,38,.26);
-  --accent: #4a4383;
-  --accent-2: #6a5a9e;
-  --accent-deep: #3a3468;
-  --accent-soft: rgba(74,67,131,.10);
-  --accent-ink: #f7f6fd;
-  --brass: #8a6a14;
-  --brass-2: #a8842c;
+  --bg: #f2ece1;
+  --bg-grad: radial-gradient(900px 520px at 92% -10%, rgba(157,27,48,.07), transparent 60%),
+             radial-gradient(760px 440px at -8% 108%, rgba(138,106,20,.05), transparent 55%),
+             #f2ece1;
+  --surface: #fbf8f1;
+  --surface-2: #f2ebdf;
+  --surface-3: #e5dccb;
+  --ink: #262019;
+  --ink-2: #5c5245;
+  --ink-3: #7a6c5b;
+  --line: rgba(66,52,38,.14);
+  --line-strong: rgba(66,52,38,.28);
+  --accent: #9d1b30;
+  --accent-2: #b83a4e;
+  --accent-deep: #7c1524;
+  --accent-soft: rgba(157,27,48,.10);
+  --accent-ink: #fdf3f1;
+  --brass: #7d5f0e;
+  --brass-2: #9a781f;
   --brass-soft: rgba(138,106,20,.13);
-  --good: #2e6b45;
-  --good-soft: rgba(46,107,69,.12);
-  --bad: #b03a28;
-  --bad-soft: rgba(176,58,40,.11);
-  --info: #4a5a9e;
-  --info-soft: rgba(74,90,158,.12);
-  --blank-bg: #eee9da;
-  --blank-line: #b39a55;
-  --hero-grad: linear-gradient(135deg, #262449 0%, #4a4383 58%, #6a5a9e 100%);
-  --hero-ink: #efedfa;
-  --dot-off: #d5d3c9;
-  --scrim: rgba(24,22,18,.44);
+  --good: #2f6b47;
+  --good-soft: rgba(47,107,71,.12);
+  --bad: #ab4a17;
+  --bad-soft: rgba(171,74,23,.12);
+  --info: #3a567c;
+  --info-soft: rgba(64,96,140,.12);
+  --blank-bg: #efe7d4;
+  --blank-line: #8a744c;
+  --hero-grad: linear-gradient(135deg, #3d0a12 0%, #7c1524 58%, #a52a38 100%);
+  --hero-ink: #f9ece8;
+  --dot-off: #d8cfbf;
+  --scrim: rgba(30,18,14,.46);
 }
 html[data-theme="dark"]{
   color-scheme: dark;
-  --bg: #14141d;
-  --bg-grad: radial-gradient(900px 520px at 92% -10%, rgba(157,151,232,.09), transparent 60%),
-             radial-gradient(760px 440px at -8% 108%, rgba(217,180,92,.05), transparent 55%),
-             #14141d;
-  --surface: #1c1c28;
-  --surface-2: #242433;
-  --surface-3: #2e2e40;
-  --ink: #e9e7f0;
-  --ink-2: #b0adc0;
-  --ink-3: #8a87a1;
-  --line: rgba(233,231,240,.09);
-  --line-strong: rgba(233,231,240,.20);
-  --accent: #9d97e8;
-  --accent-2: #b3aef0;
-  --accent-deep: #b3aef0;
-  --accent-soft: rgba(157,151,232,.14);
-  --accent-ink: #17152b;
+  --bg: #171013;
+  --bg-grad: radial-gradient(900px 520px at 92% -10%, rgba(232,96,110,.08), transparent 60%),
+             radial-gradient(760px 440px at -8% 108%, rgba(217,180,92,.045), transparent 55%),
+             #171013;
+  --surface: #211619;
+  --surface-2: #2b1e21;
+  --surface-3: #3a2a2c;
+  --ink: #ece3e1;
+  --ink-2: #c0aeab;
+  --ink-3: #94817e;
+  --line: rgba(236,227,225,.09);
+  --line-strong: rgba(236,227,225,.20);
+  --accent: #e8606e;
+  --accent-2: #f2808d;
+  --accent-deep: #f2808d;
+  --accent-soft: rgba(232,96,110,.15);
+  --accent-ink: #2c0e14;
   --brass: #d9b45c;
   --brass-2: #e6c87e;
   --brass-soft: rgba(217,180,92,.14);
-  --good: #7cc79b;
-  --good-soft: rgba(124,199,155,.14);
-  --bad: #ef8f7c;
-  --bad-soft: rgba(239,143,124,.13);
-  --info: #97a3e8;
-  --info-soft: rgba(151,163,232,.14);
-  --blank-bg: #262637;
-  --blank-line: #6f6aa8;
-  --hero-grad: linear-gradient(135deg, #232144 0%, #3b3670 55%, #55498f 100%);
-  --hero-ink: #eae7f8;
-  --dot-off: #3a3a50;
-  --scrim: rgba(8,8,14,.6);
-  --shadow-1: 0 1px 2px rgba(0,0,0,.35), 0 4px 12px rgba(0,0,0,.3);
-  --shadow-2: 0 2px 6px rgba(0,0,0,.42), 0 16px 38px rgba(0,0,0,.46);
+  --good: #83c9a0;
+  --good-soft: rgba(131,201,160,.14);
+  --bad: #e8823f;
+  --bad-soft: rgba(232,130,63,.14);
+  --info: #93b4e8;
+  --info-soft: rgba(147,180,232,.14);
+  --blank-bg: #251a1d;
+  --blank-line: #9c7f86;
+  --hero-grad: linear-gradient(135deg, #2b0a10 0%, #571320 55%, #7c2130 100%);
+  --hero-ink: #f4e3e0;
+  --dot-off: #3d2e31;
+  --scrim: rgba(10,4,6,.62);
+  --shadow-1: 0 1px 2px rgba(0,0,0,.4), 0 4px 12px rgba(0,0,0,.32);
+  --shadow-2: 0 2px 6px rgba(0,0,0,.45), 0 16px 38px rgba(0,0,0,.48);
 }
 /* AMOLED: true-black canvas — pixels off on OLED, maximum contrast.
-   Same dusk-indigo + candlelight-brass accent as Dark; surfaces are
-   near-black but keep a hairline separation so cards stay legible. */
+   Same Sanguine blood + gold-leaf accents as Dark; surfaces are
+   near-black with a red undertone but keep a hairline separation
+   so cards stay legible. */
 html[data-theme="amoled"]{
   color-scheme: dark;
   --bg: #000000;
-  --bg-grad: radial-gradient(900px 520px at 92% -10%, rgba(157,151,232,.07), transparent 60%),
+  --bg-grad: radial-gradient(900px 520px at 92% -10%, rgba(232,96,110,.07), transparent 60%),
              radial-gradient(760px 440px at -8% 108%, rgba(217,180,92,.04), transparent 55%),
              #000000;
-  --surface: #0a0b0f;
-  --surface-2: #121419;
-  --surface-3: #1a1d25;
-  --ink: #e9e7f0;
-  --ink-2: #b0adc0;
-  --ink-3: #8a87a1;
-  --line: rgba(233,231,240,.12);
-  --line-strong: rgba(233,231,240,.22);
-  --accent: #9d97e8;
-  --accent-2: #b3aef0;
-  --accent-deep: #b3aef0;
-  --accent-soft: rgba(157,151,232,.16);
-  --accent-ink: #17152b;
+  --surface: #0e0809;
+  --surface-2: #170e10;
+  --surface-3: #241518;
+  --ink: #ece3e1;
+  --ink-2: #c0aeab;
+  --ink-3: #94817e;
+  --line: rgba(236,227,225,.12);
+  --line-strong: rgba(236,227,225,.22);
+  --accent: #e8606e;
+  --accent-2: #f2808d;
+  --accent-deep: #f2808d;
+  --accent-soft: rgba(232,96,110,.17);
+  --accent-ink: #2c0e14;
   --brass: #d9b45c;
   --brass-2: #e6c87e;
   --brass-soft: rgba(217,180,92,.16);
-  --good: #7cc79b;
-  --good-soft: rgba(124,199,155,.14);
-  --bad: #ef8f7c;
-  --bad-soft: rgba(239,143,124,.13);
-  --info: #97a3e8;
-  --info-soft: rgba(151,163,232,.14);
-  --blank-bg: #14141d;
-  --blank-line: #6f6aa8;
-  --hero-grad: linear-gradient(135deg, #17162b 0%, #262449 55%, #3b3670 100%);
-  --hero-ink: #eae7f8;
-  --dot-off: #26263a;
-  --scrim: rgba(0,0,0,.7);
-  --shadow-1: 0 1px 2px rgba(0,0,0,.5), 0 4px 14px rgba(0,0,0,.45);
-  --shadow-2: 0 2px 6px rgba(0,0,0,.55), 0 16px 40px rgba(0,0,0,.5);
+  --good: #83c9a0;
+  --good-soft: rgba(131,201,160,.14);
+  --bad: #e8823f;
+  --bad-soft: rgba(232,130,63,.14);
+  --info: #93b4e8;
+  --info-soft: rgba(147,180,232,.14);
+  --blank-bg: #181012;
+  --blank-line: #8a6f76;
+  --hero-grad: linear-gradient(135deg, #1f070c 0%, #3a0d16 55%, #551622 100%);
+  --hero-ink: #f4e3e0;
+  --dot-off: #2c1f22;
+  --scrim: rgba(0,0,0,.72);
+  --shadow-1: 0 1px 2px rgba(0,0,0,.55), 0 4px 14px rgba(0,0,0,.5);
+  --shadow-2: 0 2px 6px rgba(0,0,0,.6), 0 16px 40px rgba(0,0,0,.55);
+}
+/* =============================================================
+   Lapis — the blue language of illumination: ultramarine accent
+   on cool paper (light), midnight crypt (dark), true black
+   (AMOLED); the gold-leaf secondary is kept. Chosen in
+   Settings → Palette. The light block keys off :not() so each
+   resolved theme's canvas survives regardless of source order.
+   ============================================================= */
+html[data-palette="lapis"]:not([data-theme="dark"]):not([data-theme="amoled"]){
+  color-scheme: light;
+  --bg: #eceef1;
+  --bg-grad: radial-gradient(900px 520px at 92% -10%, rgba(30,79,174,.07), transparent 60%),
+             radial-gradient(760px 440px at -8% 108%, rgba(125,95,14,.05), transparent 55%),
+             #eceef1;
+  --surface: #f8f9fa;
+  --surface-2: #eef0f3;
+  --surface-3: #dfe3e8;
+  --ink: #1a1d22;
+  --ink-2: #4b5158;
+  --ink-3: #6b7178;
+  --line: rgba(30,36,46,.14);
+  --line-strong: rgba(30,36,46,.28);
+  --accent: #1e4fae;
+  --accent-2: #3565c4;
+  --accent-deep: #173e8c;
+  --accent-soft: rgba(30,79,174,.10);
+  --accent-ink: #f2f6fd;
+  --brass: #7d5f0e;
+  --brass-2: #9a781f;
+  --brass-soft: rgba(138,106,20,.13);
+  --good: #2f6b47;
+  --good-soft: rgba(47,107,71,.12);
+  --bad: #ab4a17;
+  --bad-soft: rgba(171,74,23,.12);
+  --info: #0f6b74;
+  --info-soft: rgba(15,107,116,.12);
+  --blank-bg: #e2e7ec;
+  --blank-line: #5f7488;
+  --hero-grad: linear-gradient(135deg, #0e2a5e 0%, #1e4fae 58%, #2f6ad0 100%);
+  --hero-ink: #eaf1fb;
+  --dot-off: #ccd2d9;
+  --scrim: rgba(12,16,24,.46);
+}
+html[data-palette="lapis"][data-theme="dark"]{
+  color-scheme: dark;
+  --bg: #10141b;
+  --bg-grad: radial-gradient(900px 520px at 92% -10%, rgba(110,168,254,.08), transparent 60%),
+             radial-gradient(760px 440px at -8% 108%, rgba(217,180,92,.045), transparent 55%),
+             #10141b;
+  --surface: #171c26;
+  --surface-2: #1f2532;
+  --surface-3: #2a3140;
+  --ink: #e2e6ee;
+  --ink-2: #aeb6c4;
+  --ink-3: #8792a2;
+  --line: rgba(226,230,238,.09);
+  --line-strong: rgba(226,230,238,.20);
+  --accent: #6ea8fe;
+  --accent-2: #8fbfff;
+  --accent-deep: #8fbfff;
+  --accent-soft: rgba(110,168,254,.15);
+  --accent-ink: #0b1526;
+  --brass: #d9b45c;
+  --brass-2: #e6c87e;
+  --brass-soft: rgba(217,180,92,.14);
+  --good: #83c9a0;
+  --good-soft: rgba(131,201,160,.14);
+  --bad: #e8823f;
+  --bad-soft: rgba(232,130,63,.14);
+  --info: #7dd3e0;
+  --info-soft: rgba(125,211,224,.14);
+  --blank-bg: #1a212c;
+  --blank-line: #7c8fa5;
+  --hero-grad: linear-gradient(135deg, #0a1c3d 0%, #16386f 55%, #1f4a8c 100%);
+  --hero-ink: #e7eefb;
+  --dot-off: #2c3442;
+  --scrim: rgba(5,8,13,.62);
+  --shadow-1: 0 1px 2px rgba(0,0,0,.4), 0 4px 12px rgba(0,0,0,.32);
+  --shadow-2: 0 2px 6px rgba(0,0,0,.45), 0 16px 38px rgba(0,0,0,.48);
+}
+html[data-palette="lapis"][data-theme="amoled"]{
+  color-scheme: dark;
+  --bg: #000000;
+  --bg-grad: radial-gradient(900px 520px at 92% -10%, rgba(110,168,254,.07), transparent 60%),
+             radial-gradient(760px 440px at -8% 108%, rgba(217,180,92,.04), transparent 55%),
+             #000000;
+  --surface: #070a0f;
+  --surface-2: #0e131b;
+  --surface-3: #161d28;
+  --ink: #e2e6ee;
+  --ink-2: #aeb6c4;
+  --ink-3: #8792a2;
+  --line: rgba(226,230,238,.12);
+  --line-strong: rgba(226,230,238,.22);
+  --accent: #6ea8fe;
+  --accent-2: #8fbfff;
+  --accent-deep: #8fbfff;
+  --accent-soft: rgba(110,168,254,.17);
+  --accent-ink: #0b1526;
+  --brass: #d9b45c;
+  --brass-2: #e6c87e;
+  --brass-soft: rgba(217,180,92,.16);
+  --good: #83c9a0;
+  --good-soft: rgba(131,201,160,.14);
+  --bad: #e8823f;
+  --bad-soft: rgba(232,130,63,.14);
+  --info: #7dd3e0;
+  --info-soft: rgba(125,211,224,.14);
+  --blank-bg: #0d1219;
+  --blank-line: #6f8296;
+  --hero-grad: linear-gradient(135deg, #061226 0%, #0e2a55 55%, #143a70 100%);
+  --hero-ink: #e7eefb;
+  --dot-off: #232a36;
+  --scrim: rgba(0,0,0,.72);
+  --shadow-1: 0 1px 2px rgba(0,0,0,.55), 0 4px 14px rgba(0,0,0,.5);
+  --shadow-2: 0 2px 6px rgba(0,0,0,.6), 0 16px 40px rgba(0,0,0,.55);
 }
 html[data-textsize="small"]{ font-size: 14.5px; }
 html[data-textsize="normal"]{ font-size: 16px; }
@@ -300,7 +422,7 @@ p.screen-sub{ color: var(--ink-2); margin: 0 0 16px; font-size: .95rem; line-hei
 .btn-danger{ background: transparent; color: var(--bad); border-color: var(--bad-soft); }
 .btn-danger:hover{ background: var(--bad-soft); }
 .btn-good{ background: var(--good); color:#fff; }
-html[data-theme="dark"] .btn-good{ color:#0d1f15; }
+html[data-theme="dark"] .btn-good, html[data-theme="amoled"] .btn-good{ color:#14231a; }
 .btn-block{ width:100%; }
 .btn-sm{ padding: 9px 14px; font-size:.88rem; border-radius: 11px; }
 .btn:disabled{ opacity:.45; cursor:not-allowed; transform:none; }
@@ -358,11 +480,11 @@ html[data-theme="dark"] .btn-good{ color:#0d1f15; }
 .streakcard .sn{ display:block; font-family: var(--font-serif); font-size:1.3rem; line-height:1.15; color: var(--ink); }
 .streakcard .sn small{ font-family: var(--font-ui); font-size:.8rem; font-weight:700; color: var(--ink-3); margin-left:3px; }
 .streakcard .ss{ display:block; font-size:.84rem; color: var(--ink-2); margin-top:2px; line-height:1.4; }
-.streakcard.active{ background: var(--brass-soft); border-color: transparent; }
+.streakcard.active{ background: var(--accent-soft); border-color: transparent; }
 .streakcard.pop{ animation: streakPop .5s var(--ease); }
-.streakcard.active .sic{ background: transparent; color: var(--brass); }
-.streakcard.active .sn{ color: var(--brass); }
-.streakcard.active .sn small{ color: var(--brass-2); }
+.streakcard.active .sic{ background: transparent; color: var(--accent); }
+.streakcard.active .sn{ color: var(--accent); }
+.streakcard.active .sn small{ color: var(--accent-2); }
 .streakcard.active .ss{ color: var(--ink-2); }
 @keyframes streakPop{ 0%{ transform: scale(1); } 40%{ transform: scale(1.04); } 100%{ transform: scale(1); } }
 
@@ -391,7 +513,7 @@ html[data-theme="dark"] .btn-good{ color:#0d1f15; }
 .scripture-card{ position:relative; overflow:hidden; }
 .scripture-card::before{
   content:""; position:absolute; top:0; left:0; right:0; height:3px;
-  background: linear-gradient(90deg, var(--brass) 0%, var(--brass-2) 34%, transparent 92%);
+  background: linear-gradient(90deg, var(--accent) 0%, var(--accent-2) 34%, transparent 92%);
 }
 .scripture-card .scripture{ font-size: calc(1.38rem * var(--verse-scale)); line-height:1.9; padding:6px 2px; }
 .scripture .ref-tag{
@@ -422,7 +544,7 @@ html[data-theme="dark"] .btn-good{ color:#0d1f15; }
   font-size:.94rem; font-weight:600; line-height:1.45; margin-bottom: 12px;
 }
 .practice-banner.review{ background: var(--good-soft); }
-.practice-banner.extra{ background: var(--info-soft); }
+.practice-banner.extra{ background: var(--brass-soft); }
 .dots{ display:flex; gap:7px; margin-top:10px; }
 .dots i{
   width:11px; height:11px; border-radius:99px; background: var(--dot-off);
@@ -460,7 +582,7 @@ html[data-theme="dark"] .btn-good{ color:#0d1f15; }
   content:""; position:absolute; inset:0; pointer-events:none; border-radius:inherit;
   background: radial-gradient(360px 140px at 100% 0%, rgba(138,106,20,.09), transparent 70%);
 }
-html[data-theme="dark"] .tile.feature::after{ background: radial-gradient(360px 140px at 100% 0%, rgba(217,180,92,.09), transparent 70%); }
+html[data-theme="dark"] .tile.feature::after, html[data-theme="amoled"] .tile.feature::after{ background: radial-gradient(360px 140px at 100% 0%, rgba(217,180,92,.09), transparent 70%); }
 .tile .ticon{
   width:44px; height:44px; border-radius:13px; flex:none;
   display:flex; align-items:center; justify-content:center;
@@ -529,6 +651,9 @@ select.input{
 }
 .checklist::-webkit-scrollbar{ width: 10px; }
 .checklist::-webkit-scrollbar-thumb{ background: var(--line-strong); border-radius: 99px; border: 3px solid var(--surface-2); }
+/* Firefox honours neither ::-webkit-scrollbar pseudo — standard properties
+   keep the same language there. */
+.checklist{ scrollbar-width: thin; scrollbar-color: var(--line-strong) var(--surface-2); }
 .checkrow{
   display:flex; gap:11px; align-items:flex-start; padding: 11px 13px; cursor:pointer;
   border-bottom: 1px solid var(--line); font-size:.93rem; line-height:1.45;
@@ -569,7 +694,7 @@ select.input{
   font-size:.92rem; font-weight:600; box-shadow: var(--shadow-2); text-align:center;
   animation: toastIn .3s var(--ease);
 }
-html[data-theme="dark"] .toast{ background: var(--surface-3); color: var(--ink); border:1px solid var(--line-strong); }
+html[data-theme="dark"] .toast, html[data-theme="amoled"] .toast{ background: var(--surface-3); color: var(--ink); border:1px solid var(--line-strong); }
 .toast.out{ animation: toastOut .3s var(--ease) forwards; }
 @keyframes toastIn{ from{ opacity:0; transform: translateY(14px);} to{opacity:1; transform:none;} }
 @keyframes toastOut{ to{ opacity:0; transform: translateY(10px);} }
@@ -635,7 +760,7 @@ html[data-theme="dark"] .toast{ background: var(--surface-3); color: var(--ink);
   display:flex; gap:2px;
   background: var(--surface); border-top:1px solid var(--line);
   padding: 6px 8px calc(6px + var(--sab) + var(--ime));
-  box-shadow: 0 -8px 28px rgba(20,18,12,.12);
+  box-shadow: 0 -8px 28px rgba(32,18,14,.14);
 }
 html[data-theme="dark"] #bottombar, html[data-theme="amoled"] #bottombar{ box-shadow: 0 -8px 28px rgba(0,0,0,.45); }
 /* Tab highlight — state first, one animated beat. The pill (.tabglide) and
@@ -1246,6 +1371,7 @@ const VMCore = (function () {
   function defaultSettings() {
     return {
       theme: 'system',        // system | light | dark | amoled
+      palette: 'sanguine',    // sanguine (blood) | lapis (blue)
       textSize: 'normal',     // small | normal | large
       notifEnabled: true,
       notifHour: 7,
@@ -1301,6 +1427,7 @@ const VMCore = (function () {
     if (!s || typeof s !== 'object') return d;
     const out = {
       theme: ['system', 'light', 'dark', 'amoled'].indexOf(s.theme) >= 0 ? s.theme : d.theme,
+      palette: ['sanguine', 'lapis'].indexOf(s.palette) >= 0 ? s.palette : d.palette,
       textSize: ['small', 'normal', 'large'].indexOf(s.textSize) >= 0 ? s.textSize : d.textSize,
       notifEnabled: s.notifEnabled === undefined ? d.notifEnabled : !!s.notifEnabled,
       notifHour: clampInt(s.notifHour, 0, 23, d.notifHour),
@@ -1921,17 +2048,20 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
   var themeFadeT = null;
   function applyTheme() {
     var mode = state.settings.theme;
+    var pal = state.settings.palette === 'lapis';
     var resolved = mode === 'amoled' ? 'amoled'
       : (mode === 'dark' || (mode === 'system' && systemDark())) ? 'dark'
       : 'light';
     var root = document.documentElement;
     var prev = root.getAttribute('data-theme');
+    var prevPal = root.getAttribute('data-palette');
     root.setAttribute('data-theme', resolved);
+    root.setAttribute('data-palette', pal ? 'lapis' : 'sanguine');
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', resolved === 'amoled' ? '#000000' : resolved === 'dark' ? '#14141d' : '#f2f1ee');
+    if (meta) meta.setAttribute('content', resolved === 'amoled' ? '#000000' : resolved === 'dark' ? (pal ? '#10141b' : '#171013') : (pal ? '#eceef1' : '#f2ece1'));
     root.setAttribute('data-textsize', state.settings.textSize || 'normal');
-    // crossfade colours when the theme actually flips (skip on boot / reduced motion)
-    if (prev && prev !== resolved && !reducedMotion()) {
+    // crossfade colours when the theme or palette actually flips (skip on boot / reduced motion)
+    if (prev && (prev !== resolved || prevPal !== (pal ? 'lapis' : 'sanguine')) && !reducedMotion()) {
       root.classList.add('theming');
       if (themeFadeT) clearTimeout(themeFadeT);
       themeFadeT = setTimeout(function () { themeFadeT = null; root.classList.remove('theming'); }, 340);
@@ -2926,6 +3056,11 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
       '<button data-theme-opt="dark" aria-pressed="' + (s.theme === 'dark') + '">Dark</button>' +
       '<button data-theme-opt="amoled" aria-pressed="' + (s.theme === 'amoled') + '">AMOLED</button>' +
       '</div></div>' +
+      '<div class="settingrow stack"><div class="sinfo"><div class="stitle">Palette</div><div class="ssub">Blood is this app\u2019s language; Lapis is its blue — ultramarine on paper, gold leaf kept.</div></div>' +
+      '<div class="seg" role="group" aria-label="Palette">' +
+      '<button data-palette-opt="sanguine" aria-pressed="' + (s.palette !== 'lapis') + '">Blood</button>' +
+      '<button data-palette-opt="lapis" aria-pressed="' + (s.palette === 'lapis') + '">Lapis</button>' +
+      '</div></div>' +
       '<div class="settingrow stack"><div class="sinfo"><div class="stitle">Verse text size</div><div class="ssub">Applies to scripture everywhere.</div></div>' +
       '<div class="seg" role="group" aria-label="Text size">' +
       '<button data-size-opt="small" aria-pressed="' + (s.textSize === 'small') + '">Small</button>' +
@@ -2975,6 +3110,13 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
     var root = appRoot;
     $$('[data-theme-opt]', root).forEach(function (b) {
       on(b, 'click', function () { state.settings.theme = b.getAttribute('data-theme-opt'); save(); applyTheme(); render(); });
+    });
+    $$('[data-palette-opt]', root).forEach(function (b) {
+      on(b, 'click', function () {
+        state.settings.palette = b.getAttribute('data-palette-opt'); save(); applyTheme(); refreshIcons();
+        toast('Palette: ' + (state.settings.palette === 'lapis' ? 'Lapis' : 'Blood'));
+        render();
+      });
     });
     $$('[data-size-opt]', root).forEach(function (b) {
       on(b, 'click', function () { state.settings.textSize = b.getAttribute('data-size-opt'); save(); applyTheme(); render(); });
@@ -3055,6 +3197,7 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
       '<div class="help-step"><span class="n">4</span><div><div class="ht">Many verses at once</div><div class="hd">Add as many verses as you like. \u201CToday\u2019s practice\u201D always shows everything due, and each verse keeps its own plan.</div></div></div>' +
       '<div class="help-step"><span class="n">5</span><div><div class="ht">Skip a day, guilt-free</div><div class="hd">Life happens. \u201CSkip today\u201D marks a verse (or all of them) as intentionally passed \u2014 nothing is lost, and the same stage resumes tomorrow. You can undo a skip any time today.</div></div></div>' +
       '<div class="help-step"><span class="n">6</span><div><div class="ht">Extra practice (optional)</div><div class="hd">Locked verses offer an optional extra round. It never counts toward today\u2019s stage \u2014 it\u2019s just a bonus rep.</div></div></div>' +
+      '<div class="help-step"><span class="n">7</span><div><div class="ht">Make it yours</div><div class="hd">Four looks, two languages: light, dark, AMOLED or system \u2014 in Blood (crimson) or Lapis (ultramarine). Both switch live under Settings, and your choice is remembered.</div></div></div>' +
       '</div>' +
       '<div class="card"><p class="form-note" style="margin:0">Tips: type what you remember \u2014 punctuation around a hidden word stays visible, and checking is forgiving about smart quotes and dashes. \u201CShow answers\u201D completes the round if you\u2019d rather move on.</p></div>' +
       '<div class="btnrow"><button class="btn btn-primary btn-block" data-go="home">Back home</button></div>' +
@@ -3211,11 +3354,12 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
     var g = cv.getContext('2d');
     if (!g) return null;
     var r = maskable ? 0 : size * 0.22;
-    // background
+    // background — Sanguine oxblood, or Lapis ultramarine when that palette is chosen
+    var pal = state && state.settings && state.settings.palette === 'lapis';
     var grad = g.createLinearGradient(0, 0, size, size);
-    grad.addColorStop(0, '#2b2410');
-    grad.addColorStop(0.55, '#6b4f10');
-    grad.addColorStop(1, '#c98a0a');
+    grad.addColorStop(0, pal ? '#0e2a5e' : '#3d0a12');
+    grad.addColorStop(0.55, pal ? '#1e4fae' : '#7c1524');
+    grad.addColorStop(1, pal ? '#2f6ad0' : '#a52a38');
     g.fillStyle = grad;
     if (maskable) { g.fillRect(0, 0, size, size); }
     else {
@@ -3227,10 +3371,10 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
       }
       g.closePath(); g.fill();
     }
-    // open-book emblem
+    // open-book emblem — parchment pages, gold rubric spine
     var s = size / 100;
     var cx = 50 * s, top = (maskable ? 34 : 30) * s, bot = (maskable ? 70 : 74) * s;
-    g.strokeStyle = '#f7ecd2';
+    g.strokeStyle = '#f6ead9';
     g.lineWidth = 5.5 * s;
     g.lineJoin = 'round'; g.lineCap = 'round';
     g.beginPath();
@@ -3242,6 +3386,7 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
     g.lineTo(cx + 30 * s, top + 4 * s);
     g.quadraticCurveTo(cx + 16 * s, top - 2 * s, cx, top + 8 * s);
     g.stroke();
+    g.strokeStyle = '#e8c87a';
     g.beginPath();
     g.moveTo(cx, top + 8 * s);
     g.lineTo(cx, bot - 2 * s);
@@ -3262,18 +3407,30 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
     }
     return iconCache[key];
   }
+  // Palette changed: repaint icons + manifest so they follow the language.
+  // The service worker is language-independent — a palette switch must never
+  // re-register it (that used to cost an sw.js HEAD + register on every flip).
+  function refreshIcons() { iconCache = {}; paintIcons(); paintManifest(); }
 
-  function setupPWA() {
+  function setupPWA() { paintIcons(); paintManifest(); registerSW(); }
+
+  function paintIcons() {
     try {
       var fav = document.querySelector('link[rel="icon"]');
       var url = iconDataUrl(192);
       if (fav && url) fav.href = url;
-      var apple = document.createElement('link');
-      apple.rel = 'apple-touch-icon';
+      var apple = document.querySelector('link[rel="apple-touch-icon"]');
+      if (!apple) {
+        apple = document.createElement('link');
+        apple.rel = 'apple-touch-icon';
+        document.head.appendChild(apple);
+      }
       apple.href = url;
-      document.head.appendChild(apple);
     } catch (e) { /* canvas unavailable */ }
+  }
 
+  function paintManifest() {
+    var pal = state && state.settings && state.settings.palette === 'lapis';
     try {
       var manifest = {
         name: 'Verse Memorizer',
@@ -3283,8 +3440,8 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
         orientation: 'portrait',
         start_url: '.',
         scope: '.',
-        background_color: '#12141d',
-        theme_color: '#12141d',
+        background_color: pal ? '#10141b' : '#171013',
+        theme_color: pal ? '#10141b' : '#171013',
         icons: [
           { src: iconDataUrl(192), sizes: '192x192', type: 'image/png', purpose: 'any' },
           { src: iconDataUrl(512), sizes: '512x512', type: 'image/png', purpose: 'any' },
@@ -3293,15 +3450,22 @@ if (typeof window !== 'undefined') window.VMCore = VMCore;
         ],
       };
       var blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+      var old = document.querySelector('link[rel="manifest"]');
+      if (old) {
+        try { URL.revokeObjectURL(old.href); } catch (e2) { /* best effort */ }
+        if (old.parentNode) old.parentNode.removeChild(old);
+      }
       var link = document.createElement('link');
       link.rel = 'manifest';
       link.href = URL.createObjectURL(blob);
       document.head.appendChild(link);
     } catch (e) { /* manifest best-effort */ }
+  }
 
-    // Service worker: only on http(s). Prefer a real same-origin sw.js when
-    // deployed alongside this file; otherwise register a blob-URL copy of the
-    // same worker code (best effort — some browsers reject blob workers).
+  // Service worker: only on http(s). Prefer a real same-origin sw.js when
+  // deployed alongside this file; otherwise register a blob-URL copy of the
+  // same worker code (best effort — some browsers reject blob workers).
+  function registerSW() {
     try {
       var proto = location.protocol;
       if ((proto === 'http:' || proto === 'https:') && 'serviceWorker' in navigator) {

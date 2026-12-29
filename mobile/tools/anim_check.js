@@ -1,7 +1,8 @@
 /**
  * Animation audit (mobile) — drives dist/VerseMemorizer.html in headless
- * Chrome over CDP at a 390×844 phone viewport and captures EVERY
- * animation/transition frame-by-frame.
+ * Firefox (playwright-core behind the CDP-shaped shim in tools/fx.js) at a
+ * 390×844 phone viewport and captures EVERY animation/transition
+ * frame-by-frame.
  *
  * Method: trigger the motion, grab the live Web Animations objects via
  * document.getAnimations(), pause them, then scrub currentTime across the
@@ -13,16 +14,13 @@
  * Usage: node tools/anim_check.js
  */
 'use strict';
-const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
-const os = require('os');
 
 const ROOT = path.resolve(__dirname, '..');
 const APP = path.join(ROOT, 'dist', 'VerseMemorizer.html');
 const OUT = path.join(ROOT, 'tools', 'anim-shots');
-const CHROME = process.env.CHROME_PATH || (process.platform === 'win32' ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : '/usr/bin/google-chrome');
-const PORT = 9349;
+
 const STEPS = 9; // intermediate frames across each animation duration
 
 let passed = 0, failed = 0;
@@ -38,47 +36,16 @@ async function main() {
   fs.rmSync(OUT, { recursive: true, force: true });
   fs.mkdirSync(OUT, { recursive: true });
 
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'vm-anim-m-'));
-  const chrome = spawn(CHROME, [
-    '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
-    '--remote-debugging-port=' + PORT,
-    '--user-data-dir=' + profile,
-    '--window-size=390,844',
-    '--allow-file-access-from-files',
-    'file:///' + APP.replace(/\\/g, '/'),
-  ], { stdio: 'ignore' });
-
-  let page = null;
-  for (let i = 0; i < 60 && !page; i++) {
-    await sleep(500);
-    try {
-      const t = await (await fetch('http://127.0.0.1:' + PORT + '/json')).json();
-      page = t.find(x => x.type === 'page');
-    } catch (e) {}
-  }
-  if (!page) { console.error('Chrome did not start.'); chrome.kill(); process.exit(1); }
-
-  const ws = new WebSocket(page.webSocketDebuggerUrl);
-  let msgId = 0;
-  const pending = new Map();
-  ws.addEventListener('message', ev => {
-    const m = JSON.parse(ev.data);
-    if (m.id && pending.has(m.id)) { const { resolve } = pending.get(m.id); pending.delete(m.id); resolve(m); }
+  // Firefox via the CDP-shaped shim — phone-shaped context with touch on.
+  const { openCdp } = require('./fx.js');
+  const fx = await openCdp({
+    url: 'file:///' + APP.replace(/\\/g, '/'),
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    touch: true,
+    readyExpr: '!!window.VMCore',
   });
-  function send(method, params) {
-    return new Promise(resolve => {
-      const id = ++msgId;
-      pending.set(id, { resolve });
-      ws.send(JSON.stringify({ id, method, params: params || {} }));
-    });
-  }
-  async function ev(expression) {
-    const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
-    if (r.result && r.result.exceptionDetails) {
-      return { __error: r.result.exceptionDetails.exception ? (r.result.exceptionDetails.exception.description || 'err') : 'err' };
-    }
-    return r.result && r.result.result ? r.result.result.value : undefined;
-  }
+  const { send, ev } = fx;
   let shotN = 0;
   async function shot(dir) {
     shotN++;
@@ -88,7 +55,6 @@ async function main() {
     }
   }
 
-  await new Promise(resolve => ws.addEventListener('open', resolve));
   await send('Runtime.enable', {});
   await send('Page.enable', {});
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
@@ -369,8 +335,7 @@ async function main() {
   if (failed) { console.log('Findings:'); findings.forEach(f => console.log('  - ' + f)); }
   console.log('Frames in: ' + OUT);
 
-  ws.close();
-  chrome.kill();
+  await fx.close();
   process.exit(failed ? 1 : 0);
 }
 main().catch(e => { console.error('ANIM ERROR', e); process.exit(1); });

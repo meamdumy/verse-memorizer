@@ -525,6 +525,7 @@ const VMCore = (function () {
   function defaultSettings() {
     return {
       theme: 'system',        // system | light | dark | amoled
+      palette: 'sanguine',    // sanguine (blood) | lapis (blue)
       textSize: 'normal',     // small | normal | large
       notifEnabled: true,
       notifHour: 7,
@@ -580,6 +581,7 @@ const VMCore = (function () {
     if (!s || typeof s !== 'object') return d;
     const out = {
       theme: ['system', 'light', 'dark', 'amoled'].indexOf(s.theme) >= 0 ? s.theme : d.theme,
+      palette: ['sanguine', 'lapis'].indexOf(s.palette) >= 0 ? s.palette : d.palette,
       textSize: ['small', 'normal', 'large'].indexOf(s.textSize) >= 0 ? s.textSize : d.textSize,
       notifEnabled: s.notifEnabled === undefined ? d.notifEnabled : !!s.notifEnabled,
       notifHour: clampInt(s.notifHour, 0, 23, d.notifHour),

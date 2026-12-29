@@ -516,17 +516,20 @@
   var themeFadeT = null;
   function applyTheme() {
     var mode = state.settings.theme;
+    var pal = state.settings.palette === 'lapis';
     var resolved = mode === 'amoled' ? 'amoled'
       : (mode === 'dark' || (mode === 'system' && systemDark())) ? 'dark'
       : 'light';
     var root = document.documentElement;
     var prev = root.getAttribute('data-theme');
+    var prevPal = root.getAttribute('data-palette');
     root.setAttribute('data-theme', resolved);
+    root.setAttribute('data-palette', pal ? 'lapis' : 'sanguine');
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', resolved === 'amoled' ? '#000000' : resolved === 'dark' ? '#14141d' : '#f2f1ee');
+    if (meta) meta.setAttribute('content', resolved === 'amoled' ? '#000000' : resolved === 'dark' ? (pal ? '#10141b' : '#171013') : (pal ? '#eceef1' : '#f2ece1'));
     root.setAttribute('data-textsize', state.settings.textSize || 'normal');
-    // crossfade colours when the theme actually flips (skip on boot / reduced motion)
-    if (prev && prev !== resolved && !reducedMotion()) {
+    // crossfade colours when the theme or palette actually flips (skip on boot / reduced motion)
+    if (prev && (prev !== resolved || prevPal !== (pal ? 'lapis' : 'sanguine')) && !reducedMotion()) {
       root.classList.add('theming');
       if (themeFadeT) clearTimeout(themeFadeT);
       themeFadeT = setTimeout(function () { themeFadeT = null; root.classList.remove('theming'); }, 340);
@@ -1521,6 +1524,11 @@
       '<button data-theme-opt="dark" aria-pressed="' + (s.theme === 'dark') + '">Dark</button>' +
       '<button data-theme-opt="amoled" aria-pressed="' + (s.theme === 'amoled') + '">AMOLED</button>' +
       '</div></div>' +
+      '<div class="settingrow stack"><div class="sinfo"><div class="stitle">Palette</div><div class="ssub">Blood is this app\u2019s language; Lapis is its blue — ultramarine on paper, gold leaf kept.</div></div>' +
+      '<div class="seg" role="group" aria-label="Palette">' +
+      '<button data-palette-opt="sanguine" aria-pressed="' + (s.palette !== 'lapis') + '">Blood</button>' +
+      '<button data-palette-opt="lapis" aria-pressed="' + (s.palette === 'lapis') + '">Lapis</button>' +
+      '</div></div>' +
       '<div class="settingrow stack"><div class="sinfo"><div class="stitle">Verse text size</div><div class="ssub">Applies to scripture everywhere.</div></div>' +
       '<div class="seg" role="group" aria-label="Text size">' +
       '<button data-size-opt="small" aria-pressed="' + (s.textSize === 'small') + '">Small</button>' +
@@ -1570,6 +1578,13 @@
     var root = appRoot;
     $$('[data-theme-opt]', root).forEach(function (b) {
       on(b, 'click', function () { state.settings.theme = b.getAttribute('data-theme-opt'); save(); applyTheme(); render(); });
+    });
+    $$('[data-palette-opt]', root).forEach(function (b) {
+      on(b, 'click', function () {
+        state.settings.palette = b.getAttribute('data-palette-opt'); save(); applyTheme(); refreshIcons();
+        toast('Palette: ' + (state.settings.palette === 'lapis' ? 'Lapis' : 'Blood'));
+        render();
+      });
     });
     $$('[data-size-opt]', root).forEach(function (b) {
       on(b, 'click', function () { state.settings.textSize = b.getAttribute('data-size-opt'); save(); applyTheme(); render(); });
@@ -1650,6 +1665,7 @@
       '<div class="help-step"><span class="n">4</span><div><div class="ht">Many verses at once</div><div class="hd">Add as many verses as you like. \u201CToday\u2019s practice\u201D always shows everything due, and each verse keeps its own plan.</div></div></div>' +
       '<div class="help-step"><span class="n">5</span><div><div class="ht">Skip a day, guilt-free</div><div class="hd">Life happens. \u201CSkip today\u201D marks a verse (or all of them) as intentionally passed \u2014 nothing is lost, and the same stage resumes tomorrow. You can undo a skip any time today.</div></div></div>' +
       '<div class="help-step"><span class="n">6</span><div><div class="ht">Extra practice (optional)</div><div class="hd">Locked verses offer an optional extra round. It never counts toward today\u2019s stage \u2014 it\u2019s just a bonus rep.</div></div></div>' +
+      '<div class="help-step"><span class="n">7</span><div><div class="ht">Make it yours</div><div class="hd">Four looks, two languages: light, dark, AMOLED or system \u2014 in Blood (crimson) or Lapis (ultramarine). Both switch live under Settings, and your choice is remembered.</div></div></div>' +
       '</div>' +
       '<div class="card"><p class="form-note" style="margin:0">Tips: type what you remember \u2014 punctuation around a hidden word stays visible, and checking is forgiving about smart quotes and dashes. \u201CShow answers\u201D completes the round if you\u2019d rather move on.</p></div>' +
       '<div class="btnrow"><button class="btn btn-primary btn-block" data-go="home">Back home</button></div>' +
@@ -1806,11 +1822,12 @@
     var g = cv.getContext('2d');
     if (!g) return null;
     var r = maskable ? 0 : size * 0.22;
-    // background
+    // background — Sanguine oxblood, or Lapis ultramarine when that palette is chosen
+    var pal = state && state.settings && state.settings.palette === 'lapis';
     var grad = g.createLinearGradient(0, 0, size, size);
-    grad.addColorStop(0, '#2b2410');
-    grad.addColorStop(0.55, '#6b4f10');
-    grad.addColorStop(1, '#c98a0a');
+    grad.addColorStop(0, pal ? '#0e2a5e' : '#3d0a12');
+    grad.addColorStop(0.55, pal ? '#1e4fae' : '#7c1524');
+    grad.addColorStop(1, pal ? '#2f6ad0' : '#a52a38');
     g.fillStyle = grad;
     if (maskable) { g.fillRect(0, 0, size, size); }
     else {
@@ -1822,10 +1839,10 @@
       }
       g.closePath(); g.fill();
     }
-    // open-book emblem
+    // open-book emblem — parchment pages, gold rubric spine
     var s = size / 100;
     var cx = 50 * s, top = (maskable ? 34 : 30) * s, bot = (maskable ? 70 : 74) * s;
-    g.strokeStyle = '#f7ecd2';
+    g.strokeStyle = '#f6ead9';
     g.lineWidth = 5.5 * s;
     g.lineJoin = 'round'; g.lineCap = 'round';
     g.beginPath();
@@ -1837,6 +1854,7 @@
     g.lineTo(cx + 30 * s, top + 4 * s);
     g.quadraticCurveTo(cx + 16 * s, top - 2 * s, cx, top + 8 * s);
     g.stroke();
+    g.strokeStyle = '#e8c87a';
     g.beginPath();
     g.moveTo(cx, top + 8 * s);
     g.lineTo(cx, bot - 2 * s);
@@ -1857,18 +1875,30 @@
     }
     return iconCache[key];
   }
+  // Palette changed: repaint icons + manifest so they follow the language.
+  // The service worker is language-independent — a palette switch must never
+  // re-register it (that used to cost an sw.js HEAD + register on every flip).
+  function refreshIcons() { iconCache = {}; paintIcons(); paintManifest(); }
 
-  function setupPWA() {
+  function setupPWA() { paintIcons(); paintManifest(); registerSW(); }
+
+  function paintIcons() {
     try {
       var fav = document.querySelector('link[rel="icon"]');
       var url = iconDataUrl(192);
       if (fav && url) fav.href = url;
-      var apple = document.createElement('link');
-      apple.rel = 'apple-touch-icon';
+      var apple = document.querySelector('link[rel="apple-touch-icon"]');
+      if (!apple) {
+        apple = document.createElement('link');
+        apple.rel = 'apple-touch-icon';
+        document.head.appendChild(apple);
+      }
       apple.href = url;
-      document.head.appendChild(apple);
     } catch (e) { /* canvas unavailable */ }
+  }
 
+  function paintManifest() {
+    var pal = state && state.settings && state.settings.palette === 'lapis';
     try {
       var manifest = {
         name: 'Verse Memorizer',
@@ -1878,8 +1908,8 @@
         orientation: 'portrait',
         start_url: '.',
         scope: '.',
-        background_color: '#12141d',
-        theme_color: '#12141d',
+        background_color: pal ? '#10141b' : '#171013',
+        theme_color: pal ? '#10141b' : '#171013',
         icons: [
           { src: iconDataUrl(192), sizes: '192x192', type: 'image/png', purpose: 'any' },
           { src: iconDataUrl(512), sizes: '512x512', type: 'image/png', purpose: 'any' },
@@ -1888,15 +1918,22 @@
         ],
       };
       var blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+      var old = document.querySelector('link[rel="manifest"]');
+      if (old) {
+        try { URL.revokeObjectURL(old.href); } catch (e2) { /* best effort */ }
+        if (old.parentNode) old.parentNode.removeChild(old);
+      }
       var link = document.createElement('link');
       link.rel = 'manifest';
       link.href = URL.createObjectURL(blob);
       document.head.appendChild(link);
     } catch (e) { /* manifest best-effort */ }
+  }
 
-    // Service worker: only on http(s). Prefer a real same-origin sw.js when
-    // deployed alongside this file; otherwise register a blob-URL copy of the
-    // same worker code (best effort — some browsers reject blob workers).
+  // Service worker: only on http(s). Prefer a real same-origin sw.js when
+  // deployed alongside this file; otherwise register a blob-URL copy of the
+  // same worker code (best effort — some browsers reject blob workers).
+  function registerSW() {
     try {
       var proto = location.protocol;
       if ((proto === 'http:' || proto === 'https:') && 'serviceWorker' in navigator) {

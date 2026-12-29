@@ -96,7 +96,7 @@ public class MainActivity extends Activity {
         }
       });
     }
-    web.setBackgroundColor(0xFFF2F1EE);    // matches the light theme background (--bg)
+    web.setBackgroundColor(0xFFF2ECE1);    // matches the light theme background (--bg)
     // Predictive back (API 33+): the manifest opts the window in, and the
     // system callback routes through the same WebView-history logic as the
     // legacy back button, so the system can play its predictive back motion
