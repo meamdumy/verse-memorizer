@@ -61,7 +61,7 @@ async function runSuite() {
   ok(/success/i.test(inst), 'apk installed (' + (inst.match(/success.*$/im) || ['?'])[0].slice(0, 40) + ')');
   // Tripwire against a stale install: the artifact under test must be v4.0
   const pkgInfo = adbText('shell', 'dumpsys', 'package', PKG);
-  ok(/versionCode=10\b/.test(pkgInfo) && /versionName=4\.0\.1/.test(pkgInfo), 'installed APK identity is v4.0.1 (versionCode 10 / versionName 4.0.1)');
+  ok(/versionCode=11\b/.test(pkgInfo) && /versionName=4\.0\.2/.test(pkgInfo), 'installed APK identity is v4.0.2 (versionCode 11 / versionName 4.0.2)');
   // wipe WebView storage so every run is a deterministic first run
   adbText('shell', 'pm', 'clear', PKG);
   adbText('shell', 'am', 'start', '-n', PKG + '/.MainActivity');

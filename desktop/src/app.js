@@ -11,7 +11,7 @@
   var C = window.VMCore;
   // Service worker source, injected at build time (see tools/build.js).
   var SW_CODE = /*__SW_CODE__*/"";
-  var APP_VERSION = '4.0.1';
+  var APP_VERSION = '4.0.2';
 
   // ------------------------------------------------------------------ state
   var storage = (function () {

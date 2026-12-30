@@ -505,6 +505,31 @@ async function main() {
   ok(await ev('document.documentElement.getAttribute("data-theme")') === 'amoled', 'saved AMOLED theme restored on reload');
   ok(await ev('!!document.querySelector(".tiles")'), 'app reboots to home after the reload');
 
+  console.log('\n== fixes reported from a real device, locked ==');
+  // The property is Blink/WebKit-only: Firefox's CSSOM drops it at parse
+  // time, so the shipped bytes are the only honest witness of this fix.
+  ok(/-webkit-tap-highlight-color:\s*transparent/.test(require('fs').readFileSync(APP, 'utf8')),
+    'tap highlight is transparent in the shipped bytes (no OEM square)');
+  ok(await ev(`(function(){
+    var sheets = document.styleSheets;
+    for (var i = 0; i < sheets.length; i++) {
+      var rules = sheets[i].cssRules;
+      for (var j = 0; j < rules.length; j++) {
+        var r = rules[j];
+        if (r.type === 7 && r.name === 'slideInNext') return (r.cssText || '').indexOf('opacity') < 0;
+      }
+    }
+    return false;
+  })()`), 'tab-slide keyframes carry no crossfade opacity (no ghosting)');
+  ok(await ev('getComputedStyle(document.body).overscrollBehaviorY') === 'contain', 'page overscroll is contained (no rubber-band stretch)');
+  await ev('document.querySelector("#nav-settings").click()');
+  ok(await ev('document.body.classList.contains("pushed") && getComputedStyle(document.querySelector(".tabglide")).visibility === "hidden"'),
+    'a pushed page recesses the tab bar');
+  await ev('document.querySelector("#nav-back").click()');
+  await sleep(350);
+  ok(await ev('!document.body.classList.contains("pushed") && getComputedStyle(document.querySelector(".tabglide")).visibility === "visible"'),
+    'popping restores the tab bar');
+
   console.log('\n== console / page errors ==');
   const realErrors = consoleErrors.filter(e => !/favicon|DevTools|Autofill|manifest/i.test(e));
   ok(pageErrors.length === 0, 'no uncaught page exceptions' + (pageErrors.length ? ': ' + pageErrors.slice(0, 3).join(' | ') : ''));

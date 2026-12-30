@@ -94,7 +94,7 @@ leave-practice confirm keeps working. Signed with `android/vm.keystore`
   progress-bar fill, focus ring, streak pop, theme crossfade, hover/press states)
   and verifies the `prefers-reduced-motion` guard collapses durations, zeroes
   stagger delays, keeps dots visible and preserves the current-dot emphasis.
-- Mobile: 395 unit + 126 browser (390×844 touch emulation on Firefox, incl. a hit-tested
+- Mobile: 395 unit + 131 browser (390×844 touch emulation on Firefox, incl. a hit-tested
   swipe matrix: every tab swipes back and forth at neutral and form-control
   heights, plus dynamic pager mid-drag with screens-only finger tracking,
   the one-beat tab-highlight glide (raw mid-drag, eased on the committed
@@ -245,3 +245,15 @@ tripwire now pins. Gates: 394
 unit + 122 browser + 19 animation + 7 PWA-http (desktop), 395 + 126 + 18 + 7
 (mobile), 62 on-device re-verified with zero console errors; Lightpanda
 confirms the confirm-cancel path on both builds.
+
+v4.0.2 (desktop + mobile): release-consistency pass. The three flaws
+reported from a real device — the OEM tap-highlight square on pressed
+icon buttons, ghosted double-vision mid tab-slide, and rubber-band
+overscroll stretch — are locked by five live CSSOM probes in the mobile
+smoke suite (transparent tap highlight, opacity-free slide keyframes,
+contained overscroll, pushed-page bar recession and its restoration), so
+a regression can never ship silently again. Version identity moves to
+4.0.2 everywhere: package versions, the desktop About line, APK
+version-code 11 / version-name 4.0.2, tripwire pinned to it. Gates: 394
+unit + 122 browser + 19 animation + 7 PWA-http (desktop), 395 + 131 + 18
++ 7 (mobile), 62 on-device with zero console errors.

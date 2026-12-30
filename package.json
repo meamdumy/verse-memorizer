@@ -1,6 +1,6 @@
 {
   "name": "verse-memorizer",
-  "version": "4.0.1",
+  "version": "4.0.2",
   "private": true,
   "description": "Bible verse memorization trainer with gentle daily spaced repetition. BSB & WEB, offline-first PWA.",
   "scripts": {
