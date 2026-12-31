@@ -1,6 +1,6 @@
 /* Offline support. The version changes with every build, so a new copy is
    fetched in the background and used the next time the app opens. */
-const CACHE = 'verses-5.0.0-832f80fad9';
+const CACHE = 'verses-5.0.1-79a3102443';
 const FILES = ['./VerseMemorizer.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));

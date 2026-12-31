@@ -1,6 +1,6 @@
 {
   "name": "verse-memorizer",
-  "version": "5.0.0",
+  "version": "5.0.1",
   "private": true,
   "description": "Learn Bible verses by heart, a few words a day. Offline, no account.",
   "scripts": {

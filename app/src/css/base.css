@@ -50,15 +50,16 @@ svg { display: block; flex: none; }
 
 /* ---- navigation: bar on phones, sidebar on wide screens ---- */
 #nav { position: relative; display: flex; background: var(--bg); border-top: 1px solid var(--line); padding: 6px max(8px, var(--sar)) calc(6px + var(--sab)) max(8px, var(--sal)); z-index: 3; }
-#nav .tab { position: relative; flex: 1; min-height: calc(var(--nav) - 12px); display: grid; justify-items: center; align-content: center; gap: 3px; color: var(--ink3); font-size: .75rem; font-weight: 600; transition: color .22s; }
+#nav .tab { position: relative; flex: 1; min-height: calc(var(--nav) - 12px); display: grid; grid-template-rows: 32px auto; place-items: center; align-content: start; gap: 3px; color: var(--ink3); font-size: .75rem; line-height: 1.3; font-weight: 600; transition: color .22s; }
 #nav .tab svg { width: 24px; height: 24px; position: relative; }
 #nav .tab .off { display: block; } #nav .tab .on { display: none; }
 #nav [aria-current] { color: var(--on-soft); } #nav [aria-current] .off { display: none; } #nav [aria-current] .on { display: block; }
-#nav .glide { position: absolute; top: 9px; left: 0; width: 60px; height: 32px; border-radius: 16px; background: var(--soft); transition: transform .38s cubic-bezier(.32,.72,0,1); }
+/* exactly the icon's row, whatever the text size */
+#nav .glide { position: absolute; top: 6px; left: 0; width: 60px; height: 32px; border-radius: 16px; background: var(--soft); transition: transform .38s cubic-bezier(.32,.72,0,1); }
 #nav .tab:active svg { transform: scale(.88); }
 #nav .extra { display: none; }
 
-@media (max-height: 560px) and (max-width: 899px) { :root { --nav: 50px; } #nav .tab > span:last-child { position: absolute; clip-path: inset(50%); } #nav .glide { top: 9px; } }
+@media (max-height: 560px) and (max-width: 899px) { :root { --nav: 50px; } #nav .tab > span:last-child { position: absolute; clip-path: inset(50%); } }
 @media (min-width: 900px) {
   :root { --side: 40px; }
   /* one centered column, with its heading on the same left edge */
@@ -66,7 +67,7 @@ svg { display: block; flex: none; }
   #app { grid-template: minmax(0, 1fr) / 240px minmax(0, 1fr); }
   #stage { grid-column: 2; grid-row: 1; }
   #nav { grid-column: 1; grid-row: 1; flex-direction: column; gap: 2px; border: 0; border-right: 1px solid var(--line); padding: 22px 14px; }
-  #nav .tab { flex: none; min-height: 44px; grid-template-columns: 24px 1fr auto; justify-items: start; align-items: center; gap: 12px; padding: 0 14px; font-size: .9375rem; border-radius: 12px; transition: color .15s, background .15s; }
+  #nav .tab { flex: none; min-height: 44px; grid-template: auto / 24px 1fr auto; align-content: center; justify-items: start; align-items: center; gap: 12px; padding: 0 14px; font-size: .9375rem; border-radius: 12px; transition: color .15s, background .15s; }
   #nav .tab:hover { background: var(--sunken); }
   #nav .tab[aria-current] { background: var(--soft); }
   #nav .glide { display: none; }

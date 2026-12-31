@@ -1,5 +1,10 @@
 # History
 
+## 5.0.1
+
+- The highlight in the bottom bar is centered on its icon and no longer touches the label.
+- The gold book icon from version 4 is back.
+
 ## 5.0.0
 
 Rewritten as one app for phone, desktop and Android. Progress from version 4 carries over.
