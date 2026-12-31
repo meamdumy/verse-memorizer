@@ -1,0 +1,303 @@
+// Saved progress. Everything read from storage or a backup is checked field by
+// field here, so a damaged or hand-edited file can never break the app.
+namespace vm.saved
+
+pub fn field(v: std.json.Value, key: str) -> Option<view std.json.Value> {
+    if !v.is_object() { return .None }
+    v.get_view(key)
+}
+pub fn text(v: std.json.Value, key: str) -> Option<str> {
+    if field(v, key) is .Some(x) { x.as_str() } else { .None }
+}
+
+/// A whole number from a number, or from text that starts with one.
+pub fn whole(x: std.json.Value) -> Option<i64> {
+    if x.as_f64() is .Some(n) { return .Some(std.f64.trunc(std.f64.max(-9.0e15, std.f64.min(9.0e15, n))).to_i64()) }
+    let .Some(raw) = x.as_str() else { return .None }
+    let s = raw.trim()
+    let neg = s.starts_with("-")
+    let at: u64 = if neg || s.starts_with("+") { 1 } else { 0 }
+    let n: i64 = 0
+    let from = at
+    while at < s.len() && s.byte(at) >= '0' && s.byte(at) <= '9' && at - from < 15 { n = n * 10 + (s.byte(at) - '0').to_i64(); at += 1 }
+    if at == from { .None } else if neg { .Some(-n) } else { .Some(n) }
+}
+pub fn int(v: std.json.Value, key: str, lo: i64, hi: i64, other: i64) -> i64 {
+    if field(v, key) is .Some(x) { if whole(x) is .Some(n) { return std.num.min(hi, std.num.max(lo, n)) } }
+    other
+}
+/// Whole numbers only, zero or more. Anything else in the list is left out.
+priv fn ints(v: std.json.Value, key: str, strict: bool) -> Vec<i64> {
+    let out: Vec<i64> = []
+    if field(v, key) is .Some(list) { if list.is_array() { for i in 0..list.len() { if list.at_view(i) is .Some(x) {
+        let good = if x.as_f64() is .Some(n) { n >= 0.0 && n < 9.0e15 && std.f64.trunc(n) == n } else { false }
+        if good { out.push(whole(x) ?? 0) } else if strict { out.push(-1) }
+    } } } }
+    out
+}
+/// What counts as "yes" in a file someone may have edited.
+pub fn truthy(v: std.json.Value, key: str) -> bool {
+    let .Some(x) = field(v, key) else { return false }
+    if x.as_bool() is .Some(b) { return b }
+    if x.as_f64() is .Some(n) { return n != 0.0 }
+    if x.as_str() is .Some(s) { return !s.is_empty() }
+    !x.is_null()
+}
+priv fn day(v: std.json.Value, key: str) -> Option<str> {
+    if text(v, key) is .Some(s) { if vm.days.read(s).is_some() { return .Some(s.clone()) } }
+    .None
+}
+
+/// The first `n` letters, counted the way the page's text boxes count them.
+priv fn cut(s: str, n: u64) -> str {
+    let units: u64 = 0
+    let at: u64 = 0
+    while at < s.len() {
+        let d = std.text.decode_char(s, at)
+        units += if d.len == 4 { 2u64 } else { 1u64 }
+        if units > n { return s[0..at].clone() }
+        at += d.len
+    }
+    s.clone()
+}
+
+// ---- writing
+
+pub fn put_str(mut w: std.json.Writer, key: str, s: str) { w.key(key); w.str(s) }
+pub fn put_int(mut w: std.json.Writer, key: str, n: i64) { w.key(key); w.i64(n) }
+pub fn put_bool(mut w: std.json.Writer, key: str, b: bool) { w.key(key); w.bool(b) }
+pub fn put_day(mut w: std.json.Writer, key: str, d: Option<str>) { w.key(key); if d is .Some(s) { w.str(s) } else { w.null() } }
+pub fn put_opt(mut w: std.json.Writer, key: str, d: Option<i64>) { w.key(key); if d is .Some(n) { w.i64(n) } else { w.null() } }
+pub fn put_ints(mut w: std.json.Writer, key: str, list: [i64]) { w.key(key); w.begin_array(); for i in list { w.i64(i) }; w.end_array() }
+
+// ---- the plan's part of a verse
+
+/// Read a verse the app already holds.
+pub fn plan_of(v: std.json.Value) -> vm.plan.Verse {
+    let open: Vec<i64> = []
+    let is_open = false
+    if field(v, "open") is .Some(o) { if o.is_object() { open = ints(o, "hidden", false); is_open = true } }
+    let level: Option<i64> = .None
+    if field(v, "level") is .Some(x) { level = whole(x) }
+    let pool_stage: Option<i64> = .None
+    if field(v, "poolStage") is .Some(x) { pool_stage = whole(x) }
+    vm.plan.Verse {
+        stage: int(v, "stage", 1, vm.plan.STAGES, 1), rounds: int(v, "rounds", 0, 9999, 0),
+        starts: day(v, "stageStartDate"), done: day(v, "stageDoneDate"),
+        completed: truthy(v, "completed"), completed_at: day(v, "completedAt"),
+        reviewed: day(v, "lastReviewDate"), next_review: day(v, "nextReview"), level, skipped: day(v, "skippedDate"),
+        added: text(v, "addedDay") ?? "", pool: ints(v, "pool", true), used: ints(v, "used", true), pool_stage, open, is_open,
+    }
+}
+pub fn put_plan(mut w: std.json.Writer, v: vm.plan.Verse) {
+    put_int(mut w, "stage", v.stage)
+    put_int(mut w, "rounds", v.rounds)
+    put_day(mut w, "stageStartDate", v.starts)
+    put_day(mut w, "stageDoneDate", v.done)
+    put_bool(mut w, "completed", v.completed)
+    put_day(mut w, "completedAt", v.completed_at)
+    put_day(mut w, "lastReviewDate", v.reviewed)
+    put_day(mut w, "nextReview", v.next_review)
+    put_opt(mut w, "level", v.level)
+    put_day(mut w, "skippedDate", v.skipped)
+    put_ints(mut w, "pool", v.pool)
+    put_ints(mut w, "used", v.used)
+    put_opt(mut w, "poolStage", v.pool_stage)
+}
+
+// ---- a whole verse
+
+pub struct Place { pub tr: str, pub book: str, pub chapter: i64, pub from: i64, pub to: Option<i64> }
+pub fn Place.id(p: Place) -> str {
+    if p.to is .Some(e) { "${p.tr}:${p.book}:${p.chapter}:${p.from}-$e" } else { "${p.tr}:${p.book}:${p.chapter}:${p.from}" }
+}
+
+priv fn put_head(mut w: std.json.Writer, p: Place, added_at: i64, added_day: str) {
+    put_str(mut w, "id", p.id())
+    put_str(mut w, "translation", p.tr)
+    put_str(mut w, "abbrev", p.book)
+    put_int(mut w, "chapter", p.chapter)
+    put_int(mut w, "verse", p.from)
+    put_opt(mut w, "verseEnd", p.to)
+    put_int(mut w, "addedAt", added_at)
+    put_str(mut w, "addedDay", added_day)
+}
+
+pub fn put_new(mut w: std.json.Writer, p: Place, t: str, now: i64) {
+    w.begin_object()
+    put_head(mut w, p, now, t)
+    put_plan(mut w, vm.plan.Verse { starts: .Some(t.clone()) })
+    w.key("open"); w.null()
+    w.key("tags"); w.begin_array(); w.end_array()
+    put_str(mut w, "note", "")
+    w.end_object()
+}
+
+/// bsb:ps:23:1-6
+priv fn place_of_key(key: str) -> Option<Place> {
+    let parts = key.split(":")
+    if parts.len() != 4 || (parts[0] != "bsb" && parts[0] != "web") { return .None }
+    let ends = parts[3].split("-")
+    if ends.len() > 2 { return .None }
+    let chapter = std.num.parse_i64(parts[2]) catch { _ => return .None }
+    let from = std.num.parse_i64(ends[0]) catch { _ => return .None }
+    let to: Option<i64> = .None
+    if ends.len() == 2 { to = .Some(std.num.parse_i64(ends[1]) catch { _ => return .None }) }
+    .Some(Place { tr: parts[0].clone(), book: parts[1].clone(), chapter, from, to })
+}
+
+/// A field that may be missing (then the key speaks for it) but not wrong.
+priv fn number_or(v: std.json.Value, name: str, key: Option<i64>) -> Option<i64> {
+    if field(v, name) is .Some(x) { if !x.is_null() { return whole(x) } }
+    key
+}
+
+/// A hand-edited backup may keep the key but lose the record's own place.
+priv fn place_of(r: std.json.Value, key: str) -> Option<Place> {
+    let k = place_of_key(key)
+    let k_tr = "bsb"
+    let k_book: Option<str> = .None
+    let k_chapter: Option<i64> = .None
+    let k_from: Option<i64> = .None
+    let k_to: Option<i64> = .None
+    if k is .Some(p) { k_tr = p.tr.clone(); k_book = .Some(p.book.clone()); k_chapter = .Some(p.chapter); k_from = .Some(p.from); k_to = p.to }
+    let said = text(r, "translation") ?? ""
+    let tr = if said == "bsb" || said == "web" { said } else { k_tr }
+    let .Some(book) = (if text(r, "abbrev") is .Some(b) { Option.Some(b.clone()) } else { k_book }) else { return .None }
+    if vm.refs.aliases(book).is_none() { return .None }
+    let chapter = number_or(r, "chapter", k_chapter) ?? 0
+    let from = number_or(r, "verse", k_from) ?? 0
+    if chapter < 1 || from < 1 { return .None }
+    let end = number_or(r, "verseEnd", k_to) ?? 0
+    let to: Option<i64> = if end > from { .Some(end) } else { .None }
+    .Some(Place { tr, book, chapter, from, to })
+}
+
+extern service Host { fn day_of(ms: f64) -> i32 = "host_day" }
+
+priv fn put_clean(mut w: std.json.Writer, r: std.json.Value, p: Place, t: str, now: i64) needs { Host } {
+    let added_at = int(r, "addedAt", 0, 9_000_000_000_000_000, 0)
+    if text(r, "addedAt") is .Some(s) { let n = std.num.parse_f64(s.trim()) ?? -1.0; if n <= 0.0 { added_at = 0 } }
+    if added_at <= 0 { added_at = now }
+    let added_day = day(r, "addedDay") ?? vm.days.show(Host.day_of(added_at.to_f64()).to_i64())
+    let v = plan_of(r)
+    v.rounds = std.num.min(7i64, v.rounds)
+    if v.starts.is_none() { v.starts = .Some(t.clone()) }
+    if v.level is .Some(n) { v.level = .Some(std.num.min(8i64, std.num.max(0i64, n))) }
+    v.pool = ints(r, "pool", false)
+    v.used = ints(r, "used", false)
+    if field(r, "poolStage") is .Some(x) { let n = x.as_f64() ?? 0.5; if std.f64.trunc(n) != n { v.pool_stage = .None } }
+    let stage = v.stage
+    w.begin_object()
+    put_head(mut w, p, added_at, added_day)
+    put_plan(mut w, v)
+    w.key("open")
+    if v.open.is_empty() { w.null() } else if field(r, "open") is .Some(o) {
+        w.begin_object()
+        put_int(mut w, "stage", int(o, "stage", 1, vm.plan.STAGES, stage))
+        put_ints(mut w, "hidden", v.open)
+        put_ints(mut w, "got", ints(o, "got", false))
+        put_int(mut w, "misses", int(o, "misses", 0, 9999, 0))
+        put_bool(mut w, "peeked", truthy(o, "peeked"))
+        w.end_object()
+    } else { w.null() }
+    let tags: Vec<str> = []
+    if field(r, "tags") is .Some(list) { if list.is_array() { for i in 0..list.len() { if list.at_view(i) is .Some(x) { if x.as_str() is .Some(s) {
+        let tag = cut(vm.words.trim(s, true, true), 30)
+        if !tag.is_empty() && !tags.contains(tag) && tags.len() < 12 { tags.push(tag) }
+    } } } } }
+    w.key("tags"); w.begin_array(); for s in tags { w.str(s) }; w.end_array()
+    put_str(mut w, "note", cut(text(r, "note") ?? "", 2000))
+    w.end_object()
+}
+
+// ---- settings
+
+/// Each setting with its allowed values, the usual one first.
+const CHOICES: [(str, str); 12] = [
+    ("theme", "system light dark amoled"), ("palette", "sanguine lapis verdigris ochre tyrian graphite custom wallpaper"),
+    ("textSize", "normal small large xlarge"), ("face", "serif sans clear"), ("initials", "palette books"),
+    ("answer", "type letters tap"), ("check", "live end"), ("spelling", "forgiving exact"),
+    ("pace", "gentle steady quick"), ("order", "single mixed"), ("reviews", "daily spaced"), ("lastAddTr", "bsb web"),
+]
+const SWITCHES: [(str, bool); 5] = [("firstRun", true), ("notifEnabled", true), ("nudge", false), ("haptics", true), ("tipSpaced", false)]
+
+pub fn put_settings(mut w: std.json.Writer, s: std.json.Value) {
+    w.begin_object()
+    put_str(mut w, "name", cut(vm.words.trim(text(s, "name") ?? "", true, true), 40))
+    for c in CHOICES {
+        let allowed = c.1.split(" ")
+        let said = text(s, c.0) ?? ""
+        put_str(mut w, c.0, if allowed.contains(said) { said } else { allowed[0].clone() })
+    }
+    for c in SWITCHES { put_bool(mut w, c.0, if field(s, c.0).is_some() { truthy(s, c.0) } else { c.1 }) }
+    put_int(mut w, "hue", int(s, "hue", 0, 359, 20))
+    let rounds = int(s, "rounds", 0, 9, 5)
+    if field(s, "rounds") is .Some(x) { if x.as_f64() is .Some(n) { if std.f64.trunc(n) != n { rounds = 5 } } }
+    put_int(mut w, "rounds", if rounds == 3 || rounds == 7 { rounds } else { 5 })
+    put_int(mut w, "notifHour", int(s, "notifHour", 0, 23, 7))
+    put_int(mut w, "notifMin", int(s, "notifMin", 0, 59, 0))
+    put_day(mut w, "lastNotifiedDate", day(s, "lastNotifiedDate"))
+    put_day(mut w, "lastPracticeDay", day(s, "lastPracticeDay"))
+    let streak = int(s, "streak", 0, 1_000_000, 0)
+    put_int(mut w, "streak", streak)
+    put_int(mut w, "bestStreak", std.num.max(streak, int(s, "bestStreak", 0, 1_000_000, 0)))
+    let book = text(s, "lastBrowseBook") ?? ""
+    let known = vm.refs.aliases(book).is_some()
+    put_str(mut w, "lastBrowseBook", if known { book } else { "john" })
+    put_int(mut w, "lastBrowseChapter", if known { int(s, "lastBrowseChapter", 1, 150, 1) } else { 3 })
+    w.end_object()
+}
+
+// ---- everything
+
+pub struct Count { pub total: i64, pub kept: i64 }
+
+pub fn put_state(mut w: std.json.Writer, src: std.json.Value, t: str, now: i64) -> Count needs { Host } {
+    let none = std.json.Value.Null
+    let total: i64 = 0
+    let kept: Map<str, u64> = Map.new()
+    w.begin_object()
+    put_int(mut w, "schema", 5)
+    put_int(mut w, "rev", int(src, "rev", 0, 9_000_000_000_000_000, 0))
+    w.key("verses"); w.begin_object()
+    if field(src, "verses") is .Some(all) { if all is .Object { keys, values } {
+        // If two records name the same verse, the later one counts.
+        let places: Vec<Option<Place>> = []
+        for i in 0..keys.len() {
+            total += 1
+            let p = if values[i].is_object() { place_of(values[i], keys[i]) } else { Option<Place>.None }
+            if p is .Some(q) { kept.insert(q.id(), i) }
+            places.push(p)
+        }
+        for i in 0..keys.len() { if places[i] is .Some(q) { let id = q.id(); if (kept.lookup(id) ?? 0) == i { w.key(id); put_clean(mut w, values[i], q, t, now) } } }
+    } }
+    w.end_object()
+    w.key("settings")
+    let settings = field(src, "settings")
+    if settings is .Some(s) { put_settings(mut w, s) } else { put_settings(mut w, none) }
+    w.key("log"); w.begin_object()
+    let days: i64 = 0
+    if field(src, "log") is .Some(all) { if all is .Object { keys, values } {
+        for i in 0..keys.len() { if vm.days.read(keys[i]).is_some() && values[i].is_object() {
+            days += 1
+            w.key(keys[i]); w.begin_object()
+            put_int(mut w, "r", int(values[i], "r", 0, 100_000, 0))
+            put_int(mut w, "w", int(values[i], "w", 0, 1_000_000, 0))
+            put_int(mut w, "m", int(values[i], "m", 0, 1_000_000, 0))
+            if truthy(values[i], "skip") { put_bool(mut w, "skip", true) }
+            w.end_object()
+        } }
+    } }
+    // Older versions kept only a streak number. Turn it into days, so the calendar isn't blank.
+    if days == 0 { if settings is .Some(s) { if day(s, "lastPracticeDay") is .Some(last) {
+        for i in 0..std.num.min(366i64, int(s, "streak", 0, 1_000_000, 0)) {
+            w.key(vm.days.add(last, -i)); w.begin_object()
+            put_int(mut w, "r", 1); put_int(mut w, "w", 0); put_int(mut w, "m", 0)
+            w.end_object()
+        }
+    } } }
+    w.end_object()
+    w.end_object()
+    Count { total, kept: kept.len().to_i64() }
+}

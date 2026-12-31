@@ -1,6 +1,7 @@
 const path = require('path');
 const SRC = path.resolve(__dirname, '../../src/js');
 const Core = (global.Core = require(SRC + '/core.js'));
+global.inflate = require(SRC + '/inflate.js');
 const Bible = require(SRC + '/bible.js');
 const { loadBible, pack } = require('../../tools/build.js');
 let data;

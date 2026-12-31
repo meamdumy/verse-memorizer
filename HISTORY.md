@@ -27,6 +27,7 @@ Rewritten as one app for phone, desktop and Android. Progress from version 4 car
 - Back up to a file. Skipping, deleting, starting over and restoring can all be undone.
 
 **Changed**
+- The engine (dates, words, the daily plan, streaks, references, saved progress) is written in Blood and runs as WebAssembly. The screens are still JavaScript.
 - Less than half the download, and a tenth of the memory at launch. The text of each book is unpacked only when it's needed.
 
 ---

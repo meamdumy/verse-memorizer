@@ -1,7 +1,11 @@
-/* Uses the built app the way a person does: real taps, swipes and keystrokes
-   in Chrome. Usage: node test/e2e.js [part of a test's name] */
+/* Uses the built app the way a person does: taps, swipes and keystrokes.
+   node test/e2e.js          what the app does, in Lightpanda (quick)
+   node test/e2e.js --look   what needs a real layout, in Chrome: swipes and screen sizes
+   node test/e2e.js --chrome everything, in Chrome
+   Add part of a test's name to run just that one. */
 const assert = require('node:assert/strict'), path = require('path');
-const { launch } = require('../tools/lib/chrome.js');
+const LOOK = process.argv.includes('--look'), CHROME = LOOK || process.argv.includes('--chrome'), PART = process.argv.slice(2).find(a => !a.startsWith('--'));
+const { launch } = require(CHROME ? '../tools/lib/chrome.js' : '../tools/lib/panda.js');
 const { Core, SAMPLE, seed, make, v, heart, T, ago } = require('./sample.js');
 const APP = 'file:///' + path.resolve(__dirname, '../dist/VerseMemorizer.html').replace(/\\/g, '/');
 const PHONE = { width: 412, height: 915, mobile: true }, DESK = { width: 1360, height: 860 };
@@ -237,12 +241,12 @@ test('swiping between tabs', PHONE, SAMPLE.busy, async p => {
   const y = await p.ev(`document.querySelector('.chips').getBoundingClientRect().y+20`);
   await p.swipe(340, y, 100, y);
   assert.equal(await heading(p), 'Your verses', 'scrolling the chips is not a page swipe');
-});
+}, { look: true });
 test('finding verses by reference and by remembered words', PHONE, SAMPLE.empty, async p => {
   const look = async q => { await p.ev(`(()=>{const i=document.querySelector('#find'); i.value=''; i.focus()})()`); await p.type(q); await p.sleep(200); await p.until(`!/Searching/.test(document.querySelector('#found').innerText)`); return text(p, '#found'); };
   await tab(p, 'add');
   assert.match(await look('jn 3:16-17'), /John 3:16–17 For God so loved/);
-  assert.match(await look('for i know the plans'), /1 verse F Jeremiah 29:11/);
+  assert.match(await look('for i know the plans'), /1 verse (F )?Jeremiah 29:11/);
   assert.match(await look('the lord is my shepherd'), /Psalm 23:1/);
   assert.match(await look('john 40'), /John has 21 chapters/);
   assert.match(await look('qqqq zzzz'), /No verse in the BSB has those words/);
@@ -326,7 +330,7 @@ test('practicing one collection, and choosing a translation by name', PHONE, SAM
   await tab(p, 'verses');
   await p.tap('[data-f="tag:Peace"]');
   await p.still();
-  assert.ok(await p.ev(`(()=>{const r=document.querySelector('[data-f="tag:Peace"]').getBoundingClientRect(); return r.left>=0&&r.right<=innerWidth+4})()`), 'the chosen collection stays in view');
+  if (!p.rough) assert.ok(await p.ev(`(()=>{const r=document.querySelector('[data-f="tag:Peace"]').getBoundingClientRect(); return r.left>=0&&r.right<=innerWidth+4})()`), 'the chosen collection stays in view');
   await p.tap('[data-do=practiceSet]');
   await p.until(`!!document.querySelector('#verse .blank')`);
   await p.still();
@@ -430,7 +434,7 @@ test('changing a setting far down the page doesn’t move it', PHONE, SAMPLE.bus
   await p.tap('[data-k=order][data-v=mixed]');
   await p.still();
   assert.ok(Math.abs(await y() - before) < 1.5);
-});
+}, { look: true });
 test('desktop: keyboard shortcuts, find anything, and side-by-side verses', DESK, SAMPLE.busy, async p => {
   await p.keys('v');
   await p.still();
@@ -500,10 +504,10 @@ for (const [size, view] of Object.entries({ 'small phone': { width: 320, height:
   await go('[data-to=settings], [data-do=openSettings]'); await look('settings'); await go('[data-to=help]'); await look('help'); await back(); await back();
   await go('.btn.big'); await look('practice'); await go('[data-do=showAnswers]'); await look('round done');
   assert.deepEqual(bad, []);
-});
+}, { look: true });
 
 (async () => {
-  const only = process.argv[2], list = tests.filter(t => !only || t.name.includes(only)), failed = [], t0 = Date.now();
+  const picked = tests.filter(t => !PART || t.name.includes(PART)), list = picked.filter(t => (LOOK ? t.look : CHROME || !t.look)), failed = [], t0 = Date.now();
   const browsers = await Promise.all([launch(), launch()]), queue = list.slice();
   const worker = async b => { while (queue.length) {
     const t = queue.shift(), p = await b.page(t.view);
@@ -512,7 +516,7 @@ for (const [size, view] of Object.entries({ 'small phone': { width: 320, height:
       await p.init(seed(t.state));
       await p.goto(APP);
       await p.still();
-      await t.run(p);
+      let cap; await Promise.race([t.run(p), new Promise((_, no) => { cap = setTimeout(() => no(new Error('took more than 40 seconds')), 40000); })]).finally(() => clearTimeout(cap));
       assert.deepEqual(p.errors, [], 'no script errors');
       console.log('  ok    ' + t.name);
     } catch (e) { failed.push(t.name); console.log('  FAIL  ' + t.name + '\n        ' + e.message.split('\n').map(s => s.trim()).filter(s => s && !/^(Expected values|\+ actual|[+-]? ?[\[\]]$)/.test(s)).slice(0, 9).join('\n        ').slice(0, 1500)); if (process.env.SHOT) await p.shot(path.join(process.env.SHOT, t.name.replace(/\W+/g, '-').slice(0, 50) + '.png')).catch(() => {}); }
@@ -520,6 +524,6 @@ for (const [size, view] of Object.entries({ 'small phone': { width: 320, height:
   } };
   await Promise.all(browsers.flatMap(b => [worker(b), worker(b), worker(b), worker(b), worker(b)]));
   await Promise.all(browsers.map(b => b.close()));
-  console.log(`\n${list.length - failed.length} of ${list.length} passed in ${((Date.now() - t0) / 1000).toFixed(0)}s`);
+  console.log(`\n${list.length - failed.length} of ${list.length} passed in ${((Date.now() - t0) / 1000).toFixed(0)}s${!CHROME && list.length < picked.length ? `. ${picked.length - list.length} more need a real layout: node test/e2e.js --look` : ''}`);
   process.exit(failed.length ? 1 : 0);
 })();

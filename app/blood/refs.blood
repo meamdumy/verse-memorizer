@@ -1,0 +1,210 @@
+// Bible references: "John 3:16", "jn 3 16", "Ps 23:1-4", "1 John 4", "Jude 3".
+namespace vm.refs
+
+pub struct Book { pub id: str, pub name: str, pub chapters: Vec<i64> }
+
+/// Other ways people write each book.
+pub fn aliases(id: str) -> Option<str> {
+    let a = match id {
+        "gen" => "ge gn"
+        "exo" => "ex exod"
+        "lev" => "lv le"
+        "num" => "nu nm nb"
+        "deut" => "dt de"
+        "josh" => "jos"
+        "judg" => "jdg jg jdgs"
+        "ruth" => "ru rth"
+        "1sam" => "1sa 1sm 1s"
+        "2sam" => "2sa 2sm 2s"
+        "1kgs" => "1ki 1kin 1k"
+        "2kgs" => "2ki 2kin 2k"
+        "1chr" => "1ch 1chron"
+        "2chr" => "2ch 2chron"
+        "ezra" => "ezr"
+        "neh" => "ne"
+        "esth" => "es est"
+        "job" => "jb"
+        "ps" => "psa psalm psm pss"
+        "prov" => "pr prv pro"
+        "eccl" => "ec ecc qoheleth"
+        "song" => "sos ss songofsongs canticles cant sng"
+        "isa" => "is"
+        "jer" => "je jr"
+        "lam" => "la"
+        "ezek" => "eze ezk"
+        "dan" => "da dn"
+        "hos" => "ho"
+        "joel" => "jl joe"
+        "amos" => "am"
+        "obad" => "ob oba"
+        "jonah" => "jnh jon"
+        "mic" => "mc"
+        "nahum" => "na nah"
+        "hab" => "hb"
+        "zeph" => "zep zp"
+        "hagg" => "hag hg"
+        "zech" => "zec zc"
+        "mal" => "ml"
+        "matt" => "mt mat"
+        "mark" => "mk mrk mr"
+        "luke" => "lk luk"
+        "john" => "jn jhn joh"
+        "acts" => "ac act"
+        "rom" => "ro rm"
+        "1cor" => "1co"
+        "2cor" => "2co"
+        "gal" => "ga"
+        "eph" => "ephes"
+        "phil" => "php pp"
+        "col" => "co"
+        "1thess" => "1th 1thes"
+        "2thess" => "2th 2thes"
+        "1tim" => "1ti"
+        "2tim" => "2ti"
+        "titus" => "tit ti"
+        "philem" => "phm phlm pm"
+        "heb" => "he"
+        "jas" => "jm james"
+        "1pet" => "1pe 1pt 1p"
+        "2pet" => "2pe 2pt 2p"
+        "1john" => "1jn 1jo 1j"
+        "2john" => "2jn 2jo 2j"
+        "3john" => "3jn 3jo 3j"
+        "jude" => "jud jd"
+        "rev" => "re rv apocalypse"
+        _ => return .None
+    }
+    .Some(a.clone())
+}
+
+/// Lowercase letters and digits only.
+pub fn squash(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    for i in 0..s.len() {
+        let c = std.text.ascii_lower(s.byte(i))
+        if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') { out.push_byte(c) }
+    }
+    out.to_str() ?? ""
+}
+priv fn is_az(c: u8) -> bool { let l = std.text.ascii_lower(c); l >= 'a' && l <= 'z' }
+priv fn is_09(c: u8) -> bool { c >= '0' && c <= '9' }
+priv fn is_gap(c: u8) -> bool { c == ' ' || (c >= 9 && c <= 13) }
+
+/// "First John", "1st John" and "I John" all mean 1 John. "I" needs its space,
+/// or "is" would read as 1 S(amuel) instead of Isaiah.
+priv fn numbered(q: str) -> Option<str> {
+    let words: [(str, str); 9] = [("first", "1"), ("1st", "1"), ("second", "2"), ("2nd", "2"), ("third", "3"), ("3rd", "3"), ("iii ", "3"), ("ii ", "2"), ("i ", "1")]
+    for w in words {
+        if q.starts_with(w.0) {
+            let rest = q[w.0.len()..].trim_start()
+            if !rest.is_empty() && is_az(rest.byte(0)) { return .Some(squash("${w.1}$rest")) }
+        }
+    }
+    .None
+}
+
+priv fn score(t: str, b: Book) -> u64 {
+    let name = squash(b.name)
+    let other = aliases(b.id) ?? ""
+    let known = other.split(" ")
+    if name == t || b.id == t || known.contains(t) { return 100 }
+    if name.starts_with(t) || b.id.starts_with(t) { return 80 }
+    if t.len() > 3 {
+        for a in known { if a.starts_with(t) { return 70 } }
+        let slack: u64 = if t.len() > 7 { 2 } else { 1 }
+        let head = name[0..std.num.min(name.len(), t.len())]
+        if vm.words.distance(t, head, slack) <= slack { return 40 }
+    }
+    0
+}
+
+/// Books matching what's been typed so far, best first.
+pub fn find(query: str, books: [Book]) -> Vec<u64> {
+    let q = std.text.lower(query).trim().replace(".", "")
+    let plain = squash(q)
+    if plain.is_empty() { return [] }
+    let tries: Vec<str> = [plain]
+    if numbered(q) is .Some(n) { tries.push(n.clone()) }
+    let scores: Vec<u64> = []
+    for b in books {
+        let best: u64 = 0
+        for t in tries { best = std.num.max(best, score(t, b)) }
+        scores.push(best)
+    }
+    let levels: [u64; 4] = [100, 80, 70, 40]
+    let out: Vec<u64> = []
+    for want in levels { for i in 0..scores.len() { if scores[i] == want { out.push(i) } } }
+    out
+}
+
+pub struct Ref { pub book: u64, pub chapter: Option<i64> = .None, pub from: Option<i64> = .None, pub to: Option<i64> = .None, pub error: Option<str> = .None }
+
+priv fn skip(s: str, at: u64) -> u64 { let i = at; while i < s.len() && is_gap(s.byte(i)) { i += 1 }; i }
+
+/// Up to three digits, not followed by a fourth.
+priv fn number(s: str, mut at: u64) -> Option<i64> {
+    let from = at
+    let n: i64 = 0
+    while at < s.len() && is_09(s.byte(at)) { if at - from == 3 { return .None }; n = n * 10 + (s.byte(at) - '0').to_i64(); at += 1 }
+    if at > from { .Some(n) } else { .None }
+}
+
+/// None when it isn't a reference; an `error` when it nearly is one.
+pub fn parse(input: str, books: [Book]) -> Option<Ref> {
+    let s = input.trim()
+    let at: u64 = 0
+    if s.len() > 0 && s.byte(0) >= '1' && s.byte(0) <= '3' { at = skip(s, 1) }
+    if at >= s.len() || !is_az(s.byte(at)) { return .None }
+    while at < s.len() && (is_az(s.byte(at)) || is_gap(s.byte(at)) || s.byte(at) == '.') { at += 1 }
+    let hits = find(s[0..at], books)
+    let nums: Vec<i64> = []
+    if at < s.len() {
+        if s.byte(at) == ':' || s.byte(at) == ',' { at = skip(s, at + 1) }
+        let .Some(c) = number(s, mut at) else { return .None }
+        nums.push(c)
+        if at < s.len() {
+            let sep = skip(s, at)
+            let marked = sep < s.len() && (s.byte(sep) == ':' || s.byte(sep) == '.' || s.byte(sep) == ',')
+            if !marked && sep == at { return .None }
+            at = if marked { skip(s, sep + 1) } else { sep }
+            let .Some(v) = number(s, mut at) else { return .None }
+            nums.push(v)
+            at = skip(s, at)
+            if at < s.len() {
+                let rest = s[at..].clone()
+                let cut: u64 = if rest.starts_with("-") { 1 } else if rest.starts_with("–") || rest.starts_with("—") { 3 } else if std.text.ascii_lower_str(rest).starts_with("to") { 2 } else { return .None }
+                at = skip(s, at + cut)
+                let .Some(e) = number(s, mut at) else { return .None }
+                nums.push(e)
+                if at < s.len() { return .None }
+            }
+        }
+    }
+    if hits.is_empty() { return .None }
+    let i = hits[0]
+    let count = books[i].chapters.len().to_i64()
+    if nums.is_empty() { return .Some(Ref { book: i }) }
+    let chapter = nums[0]
+    let from: Option<i64> = if nums.len() > 1 { .Some(nums[1]) } else { .None }
+    let to: Option<i64> = if nums.len() > 2 { .Some(nums[2]) } else { from }
+    if count == 1 && from.is_none() && chapter > 1 { from = .Some(chapter); to = from; chapter = 1 }
+    if chapter < 1 || chapter > count {
+        let s1 = if count == 1 { "" } else { "s" }
+        return .Some(Ref { book: i, error: .Some("${books[i].name} has $count chapter$s1.") })
+    }
+    let verses = books[i].chapters[(chapter - 1).to_u64()]
+    if from is .Some(f) {
+        if f < 1 || f > verses { return .Some(Ref { book: i, chapter: .Some(chapter), error: .Some("${label(books[i].id, books[i].name, chapter, 0, 0)} has $verses verses.") }) }
+        let e = to ?? f
+        let lo = std.num.min(f, e)
+        let hi = std.num.min(std.num.max(f, e), verses)
+        return .Some(Ref { book: i, chapter: .Some(chapter), from: .Some(lo), to: .Some(hi) })
+    }
+    .Some(Ref { book: i, chapter: .Some(chapter) })
+}
+
+/// `from` and `to` are 0 when there's no verse to name.
+pub fn label(id: str, name: str, chapter: i64, from: i64, to: i64) -> str {
+    let book = if id == "ps" { "Psalm" } else { name.clone() }
+    if from == 0 { "$book $chapter" } else if to != 0 && to != from { "$book $chapter:$from–$to" } else { "$book $chapter:$from" }
+}

@@ -1,0 +1,163 @@
+// Words: splitting verses, and deciding whether an answer is right.
+namespace vm.words
+
+pub struct Token { pub pre: str, pub core: str, pub post: str, pub space: bool }
+
+priv struct Span { from: u64, to: u64 }
+
+priv fn is_word(c: std.text.Char) -> bool { std.text.is_alphanumeric(c) }
+
+/// Marks that hold one word together: LORD's, well-known.
+priv fn is_joiner(c: std.text.Char) -> bool {
+    let u: u32 = c
+    u == 0x27 || u == 0x2019 || u == 0x2BC || u == 0x2D || u == 0x2011
+}
+
+priv fn spans(s: str) -> Vec<Span> {
+    let out: Vec<Span> = []
+    let start: Option<u64> = .None
+    let end: u64 = 0
+    let joiner: Option<u64> = .None
+    let at: u64 = 0
+    while at < s.len() {
+        let d = std.text.decode_char(s, at)
+        let next = at + d.len
+        if is_word(d.c) {
+            if start.is_none() { start = .Some(at) }
+            end = next
+            joiner = .None
+        } else if start is .Some(from) {
+            if is_joiner(d.c) && joiner.is_none() { joiner = .Some(at) }
+            else { out.push(Span { from, to: end }); start = .None; joiner = .None }
+        }
+        at = next
+    }
+    if start is .Some(from) { out.push(Span { from, to: end }) }
+    out
+}
+
+/// Every kind of space, the no-break ones included.
+pub fn is_space(c: std.text.Char) -> bool { let u: u32 = c; std.text.is_whitespace(c) || u == 0xFEFF }
+
+priv fn first_space(s: str) -> Option<u64> {
+    let at: u64 = 0
+    while at < s.len() { let d = std.text.decode_char(s, at); if is_space(d.c) { return .Some(at) }; at += d.len }
+    .None
+}
+
+/// Without the spaces at the start, at the end, or both.
+pub fn trim(s: str, start: bool, end: bool) -> str {
+    let from: Option<u64> = .None
+    let to: u64 = 0
+    let at: u64 = 0
+    while at < s.len() {
+        let d = std.text.decode_char(s, at)
+        if !is_space(d.c) { if from.is_none() { from = .Some(at) }; to = at + d.len }
+        at += d.len
+    }
+    let .Some(f) = from else { return "" }
+    s[(if start { f } else { 0 })..(if end { to } else { s.len() })].clone()
+}
+
+/// Split text into words, keeping punctuation apart so it can stay visible
+/// around a blank. Between two words, marks up to the space go with the left one.
+pub fn tokenize(s: str) -> Vec<Token> {
+    let found = spans(s)
+    let out: Vec<Token> = []
+    let n = found.len()
+    for i in 0..n {
+        let from = found[i].from
+        let to = found[i].to
+        let gap_from: u64 = if i > 0 { found[i - 1].to } else { 0 }
+        let gap_to: u64 = if i + 1 < n { found[i + 1].from } else { s.len() }
+        let before = s[gap_from..from]
+        let after = s[to..gap_to]
+        let pre = if i == 0 { trim(before, true, false) } else {
+            match first_space(before) { .Some(k) => trim(before[k..], true, false), .None => "" }
+        }
+        let stop = first_space(after)
+        let post = if i + 1 == n { trim(after, false, true) } else {
+            match stop { .Some(k) => after[0..k].clone(), .None => after.clone() }
+        }
+        out.push(Token { pre, core: s[from..to].clone(), post, space: i + 1 < n && stop.is_some() })
+    }
+    out
+}
+
+/// What counts as the same word: case, accents, apostrophes and hyphens don't
+/// matter. The page has already split accents from their letters.
+pub fn fold(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    let low = std.text.lower(s)
+    let at: u64 = 0
+    while at < low.len() {
+        let d = std.text.decode_char(low, at)
+        if is_word(d.c) { out.push_str(low[at..at + d.len]) }
+        at += d.len
+    }
+    out.to_str() ?? ""
+}
+
+priv fn letters(s: str) -> Vec<u32> {
+    let out: Vec<u32> = []
+    for c in s.chars() { let u: u32 = c; out.push(u) }
+    out
+}
+
+/// Slips between two words: a letter added, lost, changed, or two swapped.
+pub fn distance(x: str, y: str, max: u64) -> u64 {
+    let a = letters(x)
+    let b = letters(y)
+    let far = if a.len() > b.len() { a.len() - b.len() } else { b.len() - a.len() }
+    if far > max { return max + 1 }
+    let two: Vec<u64> = []
+    let one: Vec<u64> = []
+    for j in 0..b.len() + 1 { one.push(j) }
+    for i in 1..a.len() + 1 {
+        let row: Vec<u64> = [i]
+        for j in 1..b.len() + 1 {
+            let same = a[i - 1] == b[j - 1]
+            let best = std.num.min(std.num.min(one[j] + 1, row[j - 1] + 1), one[j - 1] + (if same { 0u64 } else { 1u64 }))
+            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] { best = std.num.min(best, two[j - 2] + 1) }
+            row.push(best)
+        }
+        two = one
+        one = row
+    }
+    one[b.len()]
+}
+
+@derive(Copy, Eq) pub enum Verdict { Empty, Right, Close, Wrong }
+
+pub fn judge(typed: str, answer: str, forgiving: bool) -> Verdict {
+    let a = fold(typed)
+    let b = fold(answer)
+    if a.is_empty() { return .Empty }
+    if a == b { return .Right }
+    if !forgiving { return .Wrong }
+    let n = letters(b).len()
+    let slack: u64 = if n >= 8 { 2 } else if n >= 4 { 1 } else { 0 }
+    if slack > 0 && distance(a, b, slack) <= slack { .Close } else { .Wrong }
+}
+
+test "words keep their marks apart" {
+    let k = tokenize("“The LORD’s well-known way,” he said— go.")
+    assert k.len() == 7
+    assert k[0].pre == "“" && k[0].core == "The" && k[0].space
+    assert k[1].core == "LORD’s"
+    assert k[2].core == "well-known"
+    assert k[3].post == ",”"
+    assert k[5].post == "—"
+    assert k[6].post == "." && !k[6].space
+    assert tokenize("").is_empty()
+    assert tokenize("day—those")[0].post == "—" && !tokenize("day—those")[0].space
+}
+test "answers" {
+    assert judge("Shepherd", "shepherd", true) == .Right
+    assert judge(" lords ", "LORD’s", true) == .Right
+    assert judge("sheperd", "shepherd", true) == .Close
+    assert judge("shephred", "shepherd", true) == .Close
+    assert judge("sheperd", "shepherd", false) == .Wrong
+    assert judge("hin", "him", true) == .Wrong
+    assert judge("  ", "him", true) == .Empty
+}

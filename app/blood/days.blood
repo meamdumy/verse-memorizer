@@ -1,0 +1,74 @@
+// Dates. A day is written 2026-03-10 and counted as days since 1970.
+namespace vm.days
+
+priv fn digits(s: str, from: u64, to: u64) -> Option<i64> {
+    let n: i64 = 0
+    for i in from..to {
+        let c = s.byte(i)
+        if c < '0' || c > '9' { return .None }
+        n = n * 10 + (c - '0').to_i64()
+    }
+    .Some(n)
+}
+
+pub fn of_date(y0: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y0 - 1 } else { y0 }
+    let era = std.i64.div_floor(y, 400)
+    let yoe = y - era * 400
+    let mp = if m > 2 { m - 3 } else { m + 9 }
+    let doy = (153 * mp + 2) / 5 + d - 1
+    era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468
+}
+
+pub fn show(day: i64) -> str {
+    let z = day + 719468
+    let era = std.i64.div_floor(z, 146097)
+    let doe = z - era * 146097
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+    let mp = (5 * doy + 2) / 153
+    let d = doy - (153 * mp + 2) / 5 + 1
+    let m = if mp < 10 { mp + 3 } else { mp - 9 }
+    let y = yoe + era * 400 + (if m <= 2 { 1 } else { 0 })
+    let ys = "0000$y"
+    let ms = "0$m"
+    let ds = "0$d"
+    "${ys[ys.len() - 4..]}-${ms[ms.len() - 2..]}-${ds[ds.len() - 2..]}"
+}
+
+/// The day a text names, if it names a real one.
+pub fn read(s: str) -> Option<i64> {
+    if s.len() != 10 || s.byte(4) != '-' || s.byte(7) != '-' { return .None }
+    let .Some(y) = digits(s, 0, 4) else { return .None }
+    let .Some(m) = digits(s, 5, 7) else { return .None }
+    let .Some(d) = digits(s, 8, 10) else { return .None }
+    if m < 1 || m > 12 || d < 1 || d > 31 { return .None }
+    let day = of_date(y, m, d)
+    if show(day) == s { .Some(day) } else { .None }
+}
+
+/// `n` days later. Text that isn't a day comes back unchanged.
+pub fn add(s: str, n: i64) -> str {
+    match read(s) { .Some(day) => show(day + n), .None => s.clone() }
+}
+
+pub fn between(a: str, b: str) -> i64 {
+    let from = read(a) ?? 0
+    let to = read(b) ?? 0
+    to - from
+}
+
+/// Days in this form sort the same way as their text.
+pub fn before(a: str, b: str) -> bool { a.cmp(b) is .Less }
+
+test "days across months, years and leap days" {
+    assert add("2026-12-31", 1) == "2027-01-01"
+    assert add("2028-02-28", 1) == "2028-02-29"
+    assert add("2026-03-01", -1) == "2026-02-28"
+    assert read("1970-01-01") == Option<i64>.Some(0)
+    assert read("2026-02-30").is_none()
+    assert read("garbage").is_none()
+    let d = "2026-01-01"
+    for _ in 0u64..800 { let n = add(d, 1); assert between(d, n) == 1; d = n }
+    assert before("2026-01-09", "2026-01-10")
+}

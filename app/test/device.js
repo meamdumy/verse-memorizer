@@ -152,7 +152,7 @@ const runs = {
       sh(`input text ${text[i].core.toLowerCase()}`);
       await sleep(550);
     }
-    assert.match(await p.ev(`document.querySelector('.p-say').innerText`), /done\. No mistakes/);
+    await p.until(`/done\\. No mistakes/.test(document.querySelector('.p-say')?.innerText)`);
     ok('a round typed on the device', await p.ev(`document.querySelector('.p-say').innerText`));
     shot('round-done');
     p.close();

@@ -1,0 +1,6 @@
+Package {
+    name: "vm"
+    version: "5.0.0"
+    entry: "vm.main"
+    ffi: Ffi { symbols: ["vm_*", "host_*"], common: Link { ld_flags: ["--allow-undefined"] } }
+}

@@ -4,14 +4,16 @@
   "private": true,
   "description": "Learn Bible verses by heart, a few words a day. Offline, no account.",
   "scripts": {
+    "blood": "node tools/blood.js",
     "build": "node tools/build.js",
     "test": "node --test test/unit",
     "e2e": "node test/e2e.js",
+    "look": "node test/e2e.js --look",
     "monkey": "node test/monkey.js",
     "shots": "node tools/shots.js",
     "perf": "node tools/perf.js",
     "apk": "node tools/apk.js",
-    "verify": "node tools/build.js && node --test test/unit && node test/e2e.js"
+    "verify": "node tools/build.js && node --test test/unit && node test/e2e.js && node test/e2e.js --look"
   },
   "engines": { "node": ">=22" }
 }

@@ -1,0 +1,23 @@
+// Streaks. Days you chose to skip, and days with nothing due, pause a streak
+// instead of ending it.
+namespace vm.streaks
+
+pub struct Streak { pub days: i64, pub today: bool, pub best: i64 }
+
+/// `log` is the diary: day → { r, w, m, skip }.
+pub fn now(settings: std.json.Value, log: std.json.Value, verses: [vm.plan.Verse], t: str, p: vm.plan.Pace) -> Streak {
+    let days = vm.saved.int(settings, "streak", 0, 1_000_000, 0)
+    let best = std.num.max(days, vm.saved.int(settings, "bestStreak", 0, 1_000_000, 0))
+    let .Some(last) = vm.saved.text(settings, "lastPracticeDay") else { return Streak { days: 0, today: false, best } }
+    if days == 0 { return Streak { days: 0, today: false, best } }
+    if vm.days.before(t, last) { return Streak { days, today: false, best } }
+    if last == t { return Streak { days, today: true, best } }
+    let gap = vm.days.between(last, t)
+    if gap > 401 { return Streak { days: 0, today: false, best } }
+    for i in 1i64..gap {
+        let d = vm.days.add(last, i)
+        let skipped = if vm.saved.field(log, d) is .Some(e) { vm.saved.truthy(e, "skip") } else { false }
+        if !skipped { for v in verses { if !vm.days.before(d, v.added) && vm.plan.due_on(v, d, p) { return Streak { days: 0, today: false, best } } } }
+    }
+    Streak { days, today: false, best }
+}

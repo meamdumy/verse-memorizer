@@ -1,8 +1,10 @@
 /* Uses the app at random and watches for anything breaking: errors, blank or
    leaking screens, lost navigation, progress that won't load again.
+   Runs in Lightpanda; add --chrome for Chrome.
    Usage: node test/monkey.js [actions per run] [first seed] */
-const path = require('path'), { launch } = require('../tools/lib/chrome.js'), { Core, SAMPLE, seed } = require('./sample.js');
-const APP = 'file:///' + path.resolve(__dirname, '../dist/VerseMemorizer.html').replace(/\\/g, '/'), STEPS = +process.argv[2] || 350, FIRST = +process.argv[3] || Date.now() % 1e6;
+const ARGS = process.argv.slice(2).filter(a => !a.startsWith("--"));
+const path = require('path'), { launch } = require(process.argv.includes('--chrome') ? '../tools/lib/chrome.js' : '../tools/lib/panda.js'), { Core, SAMPLE, seed } = require('./sample.js');
+const APP = 'file:///' + path.resolve(__dirname, '../dist/VerseMemorizer.html').replace(/\\/g, '/'), STEPS = +ARGS[0] || 350, FIRST = +ARGS[1] || Date.now() % 1e6;
 const VIEWS = [{ width: 412, height: 915, mobile: true }, { width: 1360, height: 860 }, { width: 412, height: 480, mobile: true }, { width: 320, height: 568, mobile: true }];
 /** One random thing a person might do, chosen inside the page. */
 const act = r => `(()=>{const r=${r}, dlg=document.querySelector('dialog[open]:not(.leaving)'), page=[...document.querySelectorAll('#stage .page')].filter(x=>!x.inert).at(-1), root=dlg||document, seen=[...root.querySelectorAll('button,summary,input')].filter(e=>!e.disabled&&!e.closest('[inert]')&&e.checkVisibility()&&(dlg||!e.closest('dialog'))&&e.type!=='file');

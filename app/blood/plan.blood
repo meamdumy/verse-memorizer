@@ -1,0 +1,248 @@
+// The plan. A verse climbs from stage 1 (read it) to stage 11 (every word hidden).
+namespace vm.plan
+
+pub const STAGES: i64 = 11
+pub const GAPS: [i64; 9] = [1, 2, 4, 7, 14, 30, 60, 120, 240]
+
+/// How many rounds make a day, and how many stages a day climbs.
+@derive(Copy) pub struct Pace { pub rounds: i64, pub step: i64 }
+
+/// The part of a saved verse that the plan reads and changes.
+pub struct Verse {
+    pub stage: i64 = 1
+    pub rounds: i64 = 0
+    pub starts: Option<str> = .None
+    pub done: Option<str> = .None
+    pub completed: bool = false
+    pub completed_at: Option<str> = .None
+    pub reviewed: Option<str> = .None
+    pub next_review: Option<str> = .None
+    pub level: Option<i64> = .None
+    pub skipped: Option<str> = .None
+    pub added: str = ""
+    pub pool: Vec<i64> = []
+    pub used: Vec<i64> = []
+    pub pool_stage: Option<i64> = .None
+    pub open: Vec<i64> = []
+    pub is_open: bool = false
+}
+
+priv fn on(d: Option<str>, t: str) -> bool { if d is .Some(x) { x == t } else { false } }
+
+pub fn hidden_share(stage: i64) -> f64 {
+    if stage >= STAGES { 1.0 } else { std.num.max(0i64, stage - 1).to_f64() / 10.0 }
+}
+pub fn days_total(p: Pace) -> i64 { (STAGES - 1 + p.step - 1) / p.step + 1 }
+pub fn day_number(v: Verse, p: Pace) -> i64 { std.num.min(days_total(p), (v.stage - 1 + p.step - 1) / p.step + 1) }
+pub fn next_stage(stage: i64, p: Pace) -> i64 { std.num.min(STAGES, stage + p.step) }
+
+pub fn finished_today(v: Verse, t: str, p: Pace) -> bool { v.stage > 1 && v.rounds >= p.rounds && on(v.done, t) }
+pub fn memorized(v: Verse, p: Pace) -> bool { v.completed || (v.stage >= STAGES && v.rounds >= p.rounds && v.done.is_some()) }
+
+pub fn progress(v: Verse, p: Pace) -> f64 {
+    if memorized(v, p) { return 1.0 }
+    let within: f64 = if v.stage > 1 { std.f64.min(1.0, v.rounds.to_f64() / p.rounds.to_f64()) * p.step.to_f64() } else { 0.0 }
+    std.f64.min(0.99, ((v.stage - 1).to_f64() + within) / STAGES.to_f64())
+}
+
+pub fn due(v: Verse, t: str, p: Pace) -> bool {
+    if on(v.skipped, t) { return false }
+    if v.completed { return if v.next_review is .Some(d) { !vm.days.before(t, d) } else { !on(v.reviewed, t) } }
+    if v.stage == 1 { return true }
+    let later = if v.starts is .Some(d) { vm.days.before(t, d) } else { false }
+    !later && !finished_today(v, t, p)
+}
+
+/// Move a verse on to its next day. Runs whenever progress is read, never on a timer.
+pub fn advance(mut v: Verse, t: str, p: Pace) -> bool {
+    let ready = if v.done is .Some(d) { vm.days.before(d, t) } else { false }
+    if v.completed || v.rounds < p.rounds || !ready { return false }
+    if v.stage >= STAGES {
+        v.completed = true
+        v.completed_at = v.done.clone()
+    } else {
+        v.stage = next_stage(v.stage, p)
+        v.rounds = 0
+        v.starts = .Some(t.clone())
+        v.done = .None
+    }
+    v.pool = []
+    v.used = []
+    v.pool_stage = .None
+    v.is_open = false
+    true
+}
+
+pub fn due_on(v: Verse, day: str, p: Pace) -> bool {
+    let w = v.clone()
+    let _ = advance(mut w, day, p)
+    due(w, day, p)
+}
+
+pub fn finish_reading(mut v: Verse, t: str, p: Pace) {
+    v.stage = next_stage(1, p)
+    v.rounds = 0
+    v.starts = .Some(vm.days.add(t, 1))
+    v.done = .None
+    v.is_open = false
+}
+
+/// One finished round. True when it completes the day.
+pub fn finish_round(mut v: Verse, t: str, p: Pace) -> bool {
+    if v.is_open { let hidden = v.open.clone(); commit(mut v, hidden) }
+    v.is_open = false
+    v.rounds = std.num.min(p.rounds, v.rounds + 1)
+    if v.rounds >= p.rounds { v.done = .Some(t.clone()) }
+    v.rounds >= p.rounds
+}
+
+pub fn finish_review(mut v: Verse, t: str, spaced: bool, clean: bool) {
+    v.reviewed = .Some(t.clone())
+    v.is_open = false
+    if !spaced { v.next_review = .None; return }
+    let was = v.level ?? (if clean { -1 } else { 0 })
+    let level = if clean { std.num.min(8i64, was + 1) } else { std.num.max(0i64, was / 2) }
+    v.level = .Some(level)
+    v.next_review = .Some(vm.days.add(t, GAPS[level.to_u64()]))
+}
+
+/// Switching between daily and spaced reviews keeps what a verse has earned.
+pub fn set_review_style(mut v: Verse, spaced: bool, t: str) {
+    if !v.completed { return }
+    if !spaced { v.next_review = .None; return }
+    if v.level.is_none() {
+        let since = v.completed_at.clone() ?? t.clone()
+        let age = vm.days.between(since, t)
+        let level: i64 = 0
+        for i in 0u64..9 { if GAPS[i] <= age { level = i.to_i64() } }
+        v.level = .Some(level)
+    }
+    let gap = GAPS[(v.level ?? 0).to_u64()]
+    v.next_review = if v.reviewed is .Some(d) { .Some(vm.days.add(d, gap)) } else { .Some(t.clone()) }
+}
+
+/// Fewer rounds a day can finish a day that was already under way.
+pub fn settle(mut v: Verse, t: str, p: Pace) {
+    if !v.completed && v.stage > 1 && v.rounds >= p.rounds && v.done.is_none() {
+        v.rounds = p.rounds
+        v.done = .Some(t.clone())
+        v.is_open = false
+    }
+}
+
+pub fn seconds(v: Verse, words: i64, p: Pace) -> f64 {
+    let w = words.to_f64()
+    if v.completed { return 6.0 + w * 1.7 }
+    if v.stage == 1 { return 10.0 + w * 0.8 }
+    std.num.max(0i64, p.rounds - v.rounds).to_f64() * (5.0 + w * 0.25 + std.f64.ceil(hidden_share(v.stage) * w) * 1.7)
+}
+
+// ---- choosing blanks
+
+/// Random numbers, handed over by the page so that tests can repeat them.
+pub struct Dice { pub rolls: Vec<f64>, pub at: u64 = 0 }
+priv fn roll(mut d: Dice, sides: u64) -> u64 {
+    let r = if d.at < d.rolls.len() { d.rolls[d.at] } else { 0.5 }
+    d.at += 1
+    std.num.min(sides - 1, std.f64.floor(r * sides.to_f64()).to_u64())
+}
+
+pub fn shuffle(move list: Vec<i64>, mut dice: Dice) -> Vec<i64> {
+    let a = move list
+    let i = a.len()
+    while i > 1 {
+        i -= 1
+        let j = roll(mut dice, i + 1)
+        let x = a[i]
+        a[i] = a[j]
+        a[j] = x
+    }
+    a
+}
+pub fn up_to(n: i64) -> Vec<i64> { let a: Vec<i64> = []; for i in 0..n { a.push(i) }; a }
+
+priv fn plan_ok(v: Verse, count: i64) -> bool {
+    let same = if v.pool_stage is .Some(s) { s == v.stage } else { false }
+    if !same { return false }
+    let seen: Vec<bool> = Vec.filled(count.to_u64(), false)
+    for i in v.pool { if i < 0 || i >= count || seen[i.to_u64()] { return false }; seen[i.to_u64()] = true }
+    for i in v.used { if i < 0 || i >= count || seen[i.to_u64()] { return false }; seen[i.to_u64()] = true }
+    true
+}
+
+/// Pick the words to hide. A word isn't hidden twice in a day until every
+/// other word has had its turn, and that memory survives closing the app.
+pub fn draw(mut v: Verse, count: i64, mut dice: Dice) -> Vec<i64> {
+    if count <= 0 { return [] }
+    if !plan_ok(v, count) {
+        v.pool = shuffle(up_to(count), mut dice)
+        v.used = []
+        v.pool_stage = .Some(v.stage)
+    }
+    let share = std.f64.ceil(hidden_share(v.stage) * count.to_f64() - 0.000000001).to_i64()
+    let want = std.num.min(count, std.num.max(1i64, share))
+    let picked: Vec<i64> = []
+    let left: Vec<i64> = []
+    for i in v.pool { if picked.len().to_i64() < want { picked.push(i) } else { left.push(i) } }
+    v.pool = left
+    if picked.len().to_i64() < want {
+        let others: Vec<i64> = []
+        for i in 0..count { if !picked.contains(i) { others.push(i) } }
+        let rest = shuffle(move others, mut dice)
+        let kept: Vec<i64> = []
+        for i in rest { if picked.len().to_i64() < want { picked.push(i) } else { kept.push(i) } }
+        v.used = []
+        v.pool = kept
+    }
+    picked.sort()
+    picked
+}
+
+priv fn has(list: [i64], x: i64) -> bool { for i in list { if i == x { return true } }; false }
+
+pub fn commit(mut v: Verse, picked: [i64]) {
+    for i in picked { if !v.used.contains(i) { v.used.push(i) } }
+    let left: Vec<i64> = []
+    for i in v.pool { if !has(picked, i) { left.push(i) } }
+    v.pool = left
+}
+
+/// Bonus practice: never touches the plan.
+pub fn draw_extra(share: f64, count: i64, mut dice: Dice) -> Vec<i64> {
+    let all = shuffle(up_to(count), mut dice)
+    let want = std.num.max(1i64, std.f64.ceil(share * count.to_f64()).to_i64())
+    let out: Vec<i64> = []
+    for i in all { if out.len().to_i64() < want { out.push(i) } }
+    out.sort()
+    out
+}
+
+test "eleven days from first reading to knowing it by heart" {
+    let p = Pace { rounds: 5, step: 1 }
+    let t = "2026-03-10"
+    let v = Verse { starts: .Some(t.clone()) }
+    assert due(v, t, p)
+    finish_reading(mut v, t, p)
+    assert !due(v, t, p)
+    for d in 1i64..11 {
+        let now = vm.days.add(t, d)
+        let _ = advance(mut v, now, p)
+        assert due(v, now, p)
+        assert day_number(v, p) == d + 1
+        for r in 1i64..6 { assert finish_round(mut v, now, p) == (r == 5) }
+        assert finished_today(v, now, p)
+    }
+    assert memorized(v, p) && !v.completed
+    assert advance(mut v, vm.days.add(t, 11), p) && v.completed
+}
+test "no word hides twice until all have had a turn" {
+    let v = Verse { stage: 5 }
+    let seen: Vec<i64> = []
+    let dice = Dice { rolls: [0.1, 0.9, 0.4, 0.7, 0.2, 0.6, 0.3, 0.8, 0.5] }
+    for _ in 0u64..2 {
+        let got = draw(mut v, 10, mut dice)
+        assert got.len() == 4
+        for i in got { assert !seen.contains(i); seen.push(i) }
+        commit(mut v, got)
+    }
+}

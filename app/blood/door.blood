@@ -1,0 +1,149 @@
+// The door between the page and Blood. The page sends the name of a question
+// and its details as JSON; the answer goes back the same way. Nothing is
+// remembered in here between questions: the page holds the saved progress.
+namespace vm
+
+extern service Host { fn reply(json: [u8]) = "host_reply" }
+
+struct Unknown {}
+
+priv fn arg(a: std.json.Value, i: u64) -> std.json.Value { a.at(i) catch { _ => std.json.Value.Null } }
+priv fn str_at(a: std.json.Value, i: u64) -> str { if a.at_view(i) is .Some(x) { x.as_str() ?? "" } else { "" } }
+priv fn int_at(a: std.json.Value, i: u64) -> i64 { if a.at_view(i) is .Some(x) { vm.saved.whole(x) ?? 0 } else { 0 } }
+priv fn num_at(a: std.json.Value, i: u64) -> f64 { if a.at_view(i) is .Some(x) { x.as_f64() ?? 0.0 } else { 0.0 } }
+priv fn yes_at(a: std.json.Value, i: u64) -> bool { if a.at_view(i) is .Some(x) { x.as_bool() ?? false } else { false } }
+priv fn dice_at(a: std.json.Value, i: u64) -> vm.plan.Dice {
+    let rolls: Vec<f64> = []
+    if a.at_view(i) is .Some(l) { for k in 0..l.len() { rolls.push(num_at(l, k)) } }
+    vm.plan.Dice { rolls }
+}
+priv fn verse_at(a: std.json.Value, i: u64) -> vm.plan.Verse { vm.saved.plan_of(arg(a, i)) }
+priv fn verses_at(a: std.json.Value, i: u64) -> Vec<vm.plan.Verse> {
+    let out: Vec<vm.plan.Verse> = []
+    if a.at_view(i) is .Some(l) { for k in 0..l.len() { if l.at_view(k) is .Some(v) { out.push(vm.saved.plan_of(v)) } } }
+    out
+}
+priv fn books_at(a: std.json.Value, i: u64) -> Vec<vm.refs.Book> {
+    let out: Vec<vm.refs.Book> = []
+    if a.at_view(i) is .Some(l) { for k in 0..l.len() { if l.at_view(k) is .Some(b) {
+        let chapters: Vec<i64> = []
+        if b.at_view(2) is .Some(c) { for n in 0..c.len() { chapters.push(int_at(c, n)) } }
+        out.push(vm.refs.Book { id: str_at(b, 0), name: str_at(b, 1), chapters })
+    } } }
+    out
+}
+priv fn list(mut w: std.json.Writer, l: [i64]) { w.begin_array(); for i in l { w.i64(i) }; w.end_array() }
+/// A changed verse, and what the change answered.
+priv fn changed(mut w: std.json.Writer, v: vm.plan.Verse) {
+    w.begin_object()
+    vm.saved.put_plan(mut w, v)
+    if !v.is_open { w.key("open"); w.null() }
+    w.end_object()
+}
+
+priv fn answer(op: str, a: std.json.Value, p: vm.plan.Pace, mut w: std.json.Writer) needs { vm.saved.Host } fails { Unknown } {
+    match op {
+        "addDays" => w.str(vm.days.add(str_at(a, 0), int_at(a, 1))),
+        "daysBetween" => w.i64(vm.days.between(str_at(a, 0), str_at(a, 1))),
+        "isDay" => w.bool(vm.days.read(str_at(a, 0)).is_some()),
+        "tokenize" => {
+            w.begin_array()
+            for k in vm.words.tokenize(str_at(a, 0)) { w.begin_array(); w.str(k.pre); w.str(k.core); w.str(k.post); w.bool(k.space); w.end_array() }
+            w.end_array()
+        }
+        "fold" => w.str(vm.words.fold(str_at(a, 0))),
+        "distance" => w.i64(vm.words.distance(str_at(a, 0), str_at(a, 1), int_at(a, 2).to_u64()).to_i64()),
+        "judge" => w.str(match vm.words.judge(str_at(a, 0), str_at(a, 1), yes_at(a, 2)) { .Empty => "empty", .Right => "right", .Close => "close", .Wrong => "wrong" }),
+        "hiddenShare" => w.f64(vm.plan.hidden_share(int_at(a, 0))),
+        "daysTotal" => w.i64(vm.plan.days_total(p)),
+        "nextStage" => w.i64(vm.plan.next_stage(int_at(a, 0), p)),
+        "dayNumber" => w.i64(vm.plan.day_number(verse_at(a, 0), p)),
+        "finishedToday" => w.bool(vm.plan.finished_today(verse_at(a, 0), str_at(a, 1), p)),
+        "memorized" => w.bool(vm.plan.memorized(verse_at(a, 0), p)),
+        "progress" => w.f64(vm.plan.progress(verse_at(a, 0), p)),
+        "due" => w.bool(vm.plan.due(verse_at(a, 0), str_at(a, 1), p)),
+        "dueOn" => w.bool(vm.plan.due_on(verse_at(a, 0), str_at(a, 1), p)),
+        "seconds" => w.f64(vm.plan.seconds(verse_at(a, 0), int_at(a, 1), p)),
+        "advance" => { let v = verse_at(a, 0); let did = vm.plan.advance(mut v, str_at(a, 1), p); w.begin_array(); w.bool(did); changed(mut w, v); w.end_array() }
+        "finishRound" => { let v = verse_at(a, 0); let did = vm.plan.finish_round(mut v, str_at(a, 1), p); w.begin_array(); w.bool(did); changed(mut w, v); w.end_array() }
+        "finishReading" => { let v = verse_at(a, 0); vm.plan.finish_reading(mut v, str_at(a, 1), p); w.begin_array(); w.null(); changed(mut w, v); w.end_array() }
+        "finishReview" => { let v = verse_at(a, 0); vm.plan.finish_review(mut v, str_at(a, 1), yes_at(a, 2), yes_at(a, 3)); w.begin_array(); w.null(); changed(mut w, v); w.end_array() }
+        "setReviewStyle" => { let v = verse_at(a, 0); vm.plan.set_review_style(mut v, yes_at(a, 1), str_at(a, 2)); w.begin_array(); w.null(); changed(mut w, v); w.end_array() }
+        "settle" => { let v = verse_at(a, 0); vm.plan.settle(mut v, str_at(a, 1), p); w.begin_array(); w.null(); changed(mut w, v); w.end_array() }
+        "reset" => { w.begin_array(); w.null(); changed(mut w, vm.plan.Verse { starts: .Some(str_at(a, 1)) }); w.end_array() }
+        "commit" => {
+            let v = verse_at(a, 0)
+            let picked: Vec<i64> = []
+            if a.at_view(1) is .Some(l) { for i in 0..l.len() { picked.push(int_at(l, i)) } }
+            vm.plan.commit(mut v, picked)
+            w.begin_array(); w.null(); changed(mut w, v); w.end_array()
+        }
+        "draw" => { let v = verse_at(a, 0); let d = dice_at(a, 2); let got = vm.plan.draw(mut v, int_at(a, 1), mut d); w.begin_array(); list(mut w, got); changed(mut w, v); w.end_array() }
+        "drawExtra" => { let d = dice_at(a, 2); let got = vm.plan.draw_extra(num_at(a, 0), int_at(a, 1), mut d); list(mut w, got) }
+        "shuffle" => { let d = dice_at(a, 1); let got = vm.plan.shuffle(vm.plan.up_to(int_at(a, 0)), mut d); list(mut w, got) }
+        "streak" => {
+            let s = vm.streaks.now(arg(a, 0), arg(a, 1), verses_at(a, 2), str_at(a, 3), p)
+            w.begin_object(); w.field_i64("days", s.days); w.field_bool("today", s.today); w.field_i64("best", s.best); w.end_object()
+        }
+        "findBooks" => { w.begin_array(); for i in vm.refs.find(str_at(a, 0), books_at(a, 1)) { w.u64(i) }; w.end_array() }
+        "parseRef" => {
+            if vm.refs.parse(str_at(a, 0), books_at(a, 1)) is .Some(r) {
+                w.begin_object(); w.field_u64("book", r.book)
+                vm.saved.put_opt(mut w, "chapter", r.chapter); vm.saved.put_opt(mut w, "from", r.from); vm.saved.put_opt(mut w, "to", r.to)
+                if r.error is .Some(e) { w.field_str("error", e) }
+                w.end_object()
+            } else { w.null() }
+        }
+        "label" => w.str(vm.refs.label(str_at(a, 0), str_at(a, 1), int_at(a, 2), int_at(a, 3), int_at(a, 4))),
+        "newVerse" => {
+            let from = int_at(a, 3)
+            let end = int_at(a, 4)
+            let to: Option<i64> = if end != 0 && end != from { .Some(end) } else { .None }
+            vm.saved.put_new(mut w, vm.saved.Place { tr: str_at(a, 0), book: str_at(a, 1), chapter: int_at(a, 2), from, to }, str_at(a, 5), int_at(a, 6))
+        }
+        "cleanSettings" => vm.saved.put_settings(mut w, arg(a, 0)),
+        "cleanState" => { let _ = vm.saved.put_state(mut w, arg(a, 0), str_at(a, 1), int_at(a, 2)) }
+        // Text straight from storage. Null means it's damaged.
+        "open" => {
+            let v = std.json.Value.parse(str_at(a, 0)) catch { _ => std.json.Value.Null }
+            if v.is_object() || v.is_array() { let _ = vm.saved.put_state(mut w, v, str_at(a, 1), int_at(a, 2)) } else { w.null() }
+        }
+        "restore" => restore(str_at(a, 0), str_at(a, 1), int_at(a, 2), mut w),
+        _ => fail Unknown {},
+    }
+}
+
+priv fn oops(mut w: std.json.Writer, why: str) { w.begin_object(); w.field_str("error", why); w.end_object() }
+
+/// Read a backup, from this version or an older one, and say plainly if it's no good.
+priv fn restore(text: str, t: str, now: i64, mut w: std.json.Writer) needs { vm.saved.Host } {
+    if text.trim().is_empty() { oops(mut w, "There’s nothing here yet. Choose a backup file or paste its contents."); return }
+    let all = std.json.Value.parse(text) catch { _ => { oops(mut w, "That isn’t a complete backup. Make sure the whole file was copied."); return } }
+    let src = all.clone()
+    for name in ["backup", "data", "state"] {
+        if vm.saved.field(all, name) is .Some(inner) { if vm.saved.field(inner, "verses").is_some() { src = inner.to_owned() } }
+    }
+    let good = if vm.saved.field(src, "verses") is .Some(v) { v.is_object() } else { false }
+    if !good { oops(mut w, "That file isn’t a Verse Memorizer backup."); return }
+    let state = std.json.Writer.new()
+    let n = vm.saved.put_state(mut state, src, t, now)
+    if n.total > 0 && n.kept == 0 { oops(mut w, "None of the verses in that backup could be read."); return }
+    w.begin_object()
+    w.field_i64("count", n.kept)
+    w.field_i64("lost", n.total - n.kept)
+    w.field_raw("state", state.finish()) catch { _ => () }
+    w.end_object()
+}
+
+@export("vm_ask")
+pub fn vm_ask(rounds: i32, step: i32, op: [u8], args: [u8]) needs { Host, vm.saved.Host } {
+    let p = vm.plan.Pace { rounds: rounds.to_i64(), step: step.to_i64() }
+    let name = std.text.from_utf8_slice(op) catch { _ => "" }
+    let w = std.json.Writer.new()
+    let a = std.json.Value.parse_bytes(args) catch { _ => std.json.Value.Null }
+    if !a.is_array() { Host.reply(std.bytes.of_str("!bad details for $name").view_of()); return }
+    answer(name, a, p, mut w) catch { Unknown => { Host.reply(std.bytes.of_str("!no such question: $name").view_of()); return } }
+    Host.reply(w.view_of())
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } { std.sys.Stdio.write_out("Verse Memorizer runs inside its page.\n")? }
