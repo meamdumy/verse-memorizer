@@ -1,0 +1,21 @@
+{
+  "name": "Verse Memorizer",
+  "short_name": "Verses",
+  "description": "Learn Bible verses by heart, a few words a day. Works offline, with no account.",
+  "id": "./VerseMemorizer.html",
+  "start_url": "./VerseMemorizer.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#7d1a2b",
+  "theme_color": "#7d1a2b",
+  "categories": ["education", "books", "lifestyle"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Practice today's verses", "short_name": "Practice", "url": "./VerseMemorizer.html?go=practice", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Add a verse", "short_name": "Add", "url": "./VerseMemorizer.html?go=add", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

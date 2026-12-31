@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ground">#fcf9f9</color>
+    <color name="brand">#a01f35</color>
+    <color name="icon_ground">#7d1a2b</color>
+    <string name="practice">Practice</string>
+    <string name="practice_long">Practice today’s verses</string>
+    <string name="add">Add a verse</string>
+    <style name="App" parent="android:Theme.DeviceDefault.Light.NoActionBar">
+        <item name="android:windowBackground">@color/ground</item>
+        <item name="android:colorAccent">@color/brand</item>
+    </style>
+</resources>

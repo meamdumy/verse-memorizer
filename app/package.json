@@ -1,0 +1,17 @@
+{
+  "name": "verse-memorizer",
+  "version": "5.0.0",
+  "private": true,
+  "description": "Learn Bible verses by heart, a few words a day. Offline, no account.",
+  "scripts": {
+    "build": "node tools/build.js",
+    "test": "node --test test/unit",
+    "e2e": "node test/e2e.js",
+    "monkey": "node test/monkey.js",
+    "shots": "node tools/shots.js",
+    "perf": "node tools/perf.js",
+    "apk": "node tools/apk.js",
+    "verify": "node tools/build.js && node --test test/unit && node test/e2e.js"
+  },
+  "engines": { "node": ">=22" }
+}

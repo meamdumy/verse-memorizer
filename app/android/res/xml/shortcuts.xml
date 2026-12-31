@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="practice" android:enabled="true" android:icon="@drawable/ic_play" android:shortcutShortLabel="@string/practice" android:shortcutLongLabel="@string/practice_long">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.versememorizer.app" android:targetClass="com.versememorizer.app.MainActivity"><extra android:name="go" android:value="practice" /></intent>
+    </shortcut>
+    <shortcut android:shortcutId="add" android:enabled="true" android:icon="@drawable/ic_add" android:shortcutShortLabel="@string/add">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.versememorizer.app" android:targetClass="com.versememorizer.app.MainActivity"><extra android:name="go" android:value="add" /></intent>
+    </shortcut>
+</shortcuts>
